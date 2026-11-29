@@ -180,6 +180,15 @@ jobs:
           path: counter-kernel
           sparse-checkout: include/uapi/linux
           persist-credentials: false
+      - name: Stage only the device UAPI for userspace tests
+        shell: bash
+        run: |
+          # Raw kernel umbrella headers are not exported userspace headers.
+          # Keep installed linux/types.h and ioctl.h on their normal search path.
+          install -D -m 0644 counter-kernel/include/uapi/linux/adi_tandem_agc.h \
+            counter-uapi/linux/adi_tandem_agc.h
+          cmp counter-kernel/include/uapi/linux/adi_tandem_agc.h \
+            counter-uapi/linux/adi_tandem_agc.h
       - name: Install native scanner test dependencies
         run: |
           sudo apt-get update
@@ -194,7 +203,7 @@ jobs:
             -DWITH_TESTS=ON -DWITH_USB_BACKEND=OFF \
             -DWITH_ZSTD=OFF -DWITH_DOC=OFF -DHAVE_DNS_SD=OFF \
             -DIIOD_BUFFER_METADATA_PROVIDER="$PWD/scanner/iiod/spf-buffer-metadata.c" \
-            -DIIOD_BUFFER_METADATA_INCLUDE_DIRS="$PWD/metadata;$PWD/counter-kernel/include/uapi" \
+            -DIIOD_BUFFER_METADATA_INCLUDE_DIRS="$PWD/metadata;$PWD/counter-uapi" \
             -DIIOD_BUFFER_METADATA_PROVIDER_EXTRA_SOURCES="$PWD/scanner/iiod/spf-tandem-session.c;$PWD/scanner/iiod/spf-tandem-metadata.c;$PWD/metadata/spf_gain_read.c;$PWD/metadata/spf_gain_sampler.c;$PWD/metadata/spf_rssi_read.c;$PWD/metadata/spf_radio_frame_v3.c;$PWD/metadata/spf_thread_join.c"
           suites=(test_spf_scan_policy test_spf_scan_protocol \
             test_spf_scan_session test_spf_scan_radio \
@@ -221,7 +230,7 @@ jobs:
             -DWITH_TESTS=ON -DWITH_USB_BACKEND=OFF \
             -DWITH_ZSTD=OFF -DWITH_DOC=OFF -DHAVE_DNS_SD=OFF \
             -DIIOD_BUFFER_METADATA_PROVIDER="$PWD/scanner/iiod/spf-buffer-metadata.c" \
-            -DIIOD_BUFFER_METADATA_INCLUDE_DIRS="$PWD/metadata;$PWD/counter-kernel/include/uapi" \
+            -DIIOD_BUFFER_METADATA_INCLUDE_DIRS="$PWD/metadata;$PWD/counter-uapi" \
             -DIIOD_BUFFER_METADATA_PROVIDER_EXTRA_SOURCES="$PWD/scanner/iiod/spf-tandem-session.c;$PWD/scanner/iiod/spf-tandem-metadata.c;$PWD/metadata/spf_gain_read.c;$PWD/metadata/spf_gain_sampler.c;$PWD/metadata/spf_rssi_read.c;$PWD/metadata/spf_radio_frame_v3.c;$PWD/metadata/spf_thread_join.c"
           suites=(test_spf_scan_policy test_spf_scan_protocol \
             test_spf_scan_session test_spf_scan_radio \

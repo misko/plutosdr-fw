@@ -202,7 +202,8 @@ def test_native_ci_tests_current_counter_provider_and_preserves_legacy_suites():
     for step in ("Build and run scanner protocol, scheduling and lifecycle suites", "Check scanner and public command parsing under sanitizers"):
         body = job.split(f"      - name: {step}\n", 1)[1].split("      - name:", 1)[0]
         assert '-DIIOD_BUFFER_METADATA_PROVIDER="$PWD/scanner/iiod/spf-buffer-metadata.c"' in body
-        assert "counter-kernel/include/uapi" in body
+        assert '-DIIOD_BUFFER_METADATA_INCLUDE_DIRS="$PWD/metadata;$PWD/counter-uapi"' in body
+        assert "counter-kernel/include/uapi" not in body
         assert "spf_radio_frame_v3.c" in body and "spf_thread_join.c" in body
         suites = re.search(r"suites=\((.*?)\)", body, re.DOTALL)
         assert suites is not None
@@ -213,3 +214,29 @@ def test_native_ci_tests_current_counter_provider_and_preserves_legacy_suites():
         if "sanitizers" in step:
             assert "-fsanitize=address,undefined" in body
             assert "-DCMAKE_C_FLAGS_DEBUG='-g -fvisibility=default'" in body
+
+
+def test_native_ci_stages_device_uapi_without_shadowing_system_linux_headers(tmp_path):
+    ci = (ROOT / ".github/workflows/firmware.yml").read_text()
+    stage = ci.split("      - name: Stage only the device UAPI for userspace tests\n", 1)[1]
+    stage = stage.split("      - name:", 1)[0].split("        run: |\n", 1)[1]
+    command = textwrap.dedent(stage)
+    raw = tmp_path / "counter-kernel/include/uapi/linux"
+    raw.mkdir(parents=True)
+    header = b"#include <linux/types.h>\nstruct device_request { __u64 counter; };\n"
+    (raw / "adi_tandem_agc.h").write_bytes(header)
+    (raw / "types.h").write_text('#error "Raw kernel headers must not shadow exported system headers"\n')
+    probe = "#include <linux/adi_tandem_agc.h>\nint main(void) { return sizeof(struct device_request) != 8; }\n"
+    wrong = subprocess.run(
+        ["cc", "-x", "c", "-fsyntax-only", "-I", str(raw.parent), "-"],
+        input=probe, text=True, capture_output=True, check=False,
+    )
+    assert wrong.returncode != 0 and "Raw kernel headers" in wrong.stderr
+    subprocess.run(["bash", "-euc", command], cwd=tmp_path, check=True)
+    staged = tmp_path / "counter-uapi"
+    assert (staged / "linux/adi_tandem_agc.h").read_bytes() == header
+    assert not (staged / "linux/types.h").exists()
+    subprocess.run(
+        ["cc", "-x", "c", "-fsyntax-only", "-I", str(staged), "-"],
+        input=probe, text=True, capture_output=True, check=True,
+    )
