@@ -21,13 +21,14 @@ jobs:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           persist-credentials: false
-      - name: Install FIT tooling
-        run: sudo apt-get update && sudo apt-get install -y device-tree-compiler
+      - name: Install FIT and offline capture tooling
+        run: sudo apt-get update && sudo apt-get install -y device-tree-compiler python3-numpy
       - name: Check rootfs metadata and protected FIT components
         run: |
           python3 -m unittest discover -s scripts/v062 -v
           python3 -m unittest discover -s scripts/v063 -v
           python3 -m unittest discover -s scripts/v064 -v
+          python3 -m unittest discover -s scripts/v065 -v
 
   radio-hardware-oracles:
     name: radio hardware offline oracles
@@ -43,7 +44,7 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends \
-            iverilog python3-numpy python3-pytest
+            device-tree-compiler iverilog python3-numpy python3-pytest
           PYTHON=python3 ./scripts/check_tandem_release_offline.sh oracles
 
   source-graph:

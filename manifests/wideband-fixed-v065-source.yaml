@@ -1,0 +1,52 @@
+# Generic Rev.C 2R2T full-build graph for v0.65.
+# Qualified high-rate 1R1T replacement bytes and postflash evidence are bound separately.
+schema: plutosdr-fw.source-manifest
+schema_version: 1
+release_state: candidate
+generic_build_topology: revc-2r2t
+firmware_repo: https://github.com/misko/plutosdr-fw.git
+
+host_companion_repo: https://github.com/misko/pluto-plus-utils.git
+host_companion_source: 00604a788dd74ed1944582b6f7a05bdcc64aeedf
+host_companion_ref: refs/tags/position-scan-v064-source/host-v2
+tracker_repo: https://github.com/misko/leo-tracker-reduxredux.git
+tracker_source: 8e5ca6a96afc84aedd713b30a1dbc3e3e696b72d
+tracker_ref: refs/tags/position-scan-v064-source/tracker-v2
+kernel_config_sha256: 0914b218b81723de1558b667ebacae09566ee2df36626868eceb0f38d8ea05e0
+kernel_zimage_sha256: d4704bf2e99f60c88dc40cdbd743662052cdb88704f0cdfb6e00267b483c033c
+
+libiio_0_25_source: 927947d80ba19a145b7e4e9d4c54bb7e3d4a56ca
+libiio_0_25_repo: https://github.com/misko/libiio.git
+libiio_0_25_ref: refs/tags/wideband-fixed-v065-source/libiio-v1
+libiio_0_25_archive_sha256: 686f42ec72ee9e9539a3111cb2b5f0e16f9c84da6d6b2147d7f57aa24496c6c9
+
+metadata_source: 3294365ff44da26b261be4a2ccb241b7896d23ad
+metadata_repo: https://github.com/misko/plutosdr-fw.git
+metadata_ref: refs/tags/iio-throughput-sampler-wake-v5-source/metadata-v1
+gadget_source: 1bbe9f0ee4a70374964804de09b7503da260b059
+gadget_repo: https://github.com/misko/plutosdr-fw.git
+gadget_ref: refs/tags/libiio-metadata-v6-rc4-source/gadget-v4
+ip_gadget_source: b066059e54817ad9a140c3549fcee0bf39dadc81
+ip_gadget_repo: https://github.com/misko/plutosdr-fw.git
+ip_gadget_ref: refs/tags/gain-series-v4-rc17-source/ip-gadget-final-v2
+
+submodule_buildroot: d43a826c315b2cf3e4321ff819dd69a1e77966c3
+submodule_buildroot_repo: https://github.com/misko/plutosdr-fw.git
+submodule_buildroot_ref: refs/tags/wideband-fixed-v065-source/buildroot-v1
+submodule_hdl: 145bd47e55d5c5537e0ba49d53cb25a5393f66ba
+submodule_hdl_repo: https://github.com/misko/plutosdr-hdl.git
+submodule_hdl_ref: refs/tags/ddr-burst-v1-rc4-source/hdl-v1
+submodule_hdl_quantulum: 364b3dc7e770c3971d1f41a75c00e6cae76e2e6d
+submodule_hdl_quantulum_repo: https://github.com/misko/plutosdr-hdl-quantulum
+submodule_hdl_quantulum_ref: refs/tags/ddr-burst-v1-rc5-source/hdl-quantulum-v1
+submodule_linux: 5bc91a9be7dd19b8528506a025fc6a89c0273420
+submodule_linux_repo: https://github.com/misko/plutosdr-linux.git
+submodule_linux_ref: refs/tags/position-scan-v064-source/linux-v1
+submodule_u_boot_xlnx: 1ff0468e9bea29b0a768a7bf52db8d025c521b9a
+submodule_u_boot_xlnx_repo: https://github.com/misko/plutosdr-u-boot-xlnx.git
+submodule_u_boot_xlnx_ref: refs/tags/gain-series-v4-rc2-source/u-boot-xlnx
+
+versions_hdl: ddr-burst-v1-rc4-source/hdl-v1
+versions_buildroot: wideband-fixed-v065-source/buildroot-v1
+versions_linux: position-scan-v064-source/linux-v1
+versions_u_boot_xlnx: gain-series-v4-rc2-source/u-boot-xlnx

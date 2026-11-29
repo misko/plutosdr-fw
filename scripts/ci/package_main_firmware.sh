@@ -23,7 +23,7 @@ fail() {
 # source locks retain their original package path unless a waiver inventory is
 # explicitly supplied by their trusted workflow.
 case "$(basename "$MANIFEST")" in
-position-scan-v064-source.yaml | \
+wideband-fixed-v065-source.yaml | position-scan-v064-source.yaml | \
 continuous-fast-scan-v063-source.yaml | continuous-fast-scan-v062-source.yaml | fastlock-diagnostics-v061-source.yaml | adaptive-native-fastlock-v060-source.yaml | fastlock-attestation-v059-source.yaml | dual-rx-counter-fix-v059-source.yaml | adaptive-multirate-agc-v058-source.yaml | adaptive-random-dwell-v057-source.yaml | adaptive-runtime-rates-v056-source.yaml | adaptive-runtime-rates-source.yaml | \
 counter-utc-v1-source.yaml | \
 counter-utc-v054-source.yaml | adaptive-scan-v2-source.yaml | adaptive-scan-v1-source.yaml | iq-direct-async-v5-source.yaml | counter-rx-v1-source.yaml | iq-direct-async-v4-source.yaml | iq-direct-async-v3-source.yaml | iq-direct-async-v2-source.yaml | iq-direct-async-ring-v1-rc1-source.yaml | iio-throughput-coverage-window-v6-rc1-source.yaml | \
@@ -161,7 +161,10 @@ if [[ "$(basename "$MANIFEST")" == adaptive-scan-v1-source.yaml ||
     scripts/feature103/apply_rx0_tx2_topology.sh --check "${adaptive_dtbs[@]}"
     printf 'Adaptive-scan RX0/TX2 topology verified in all three FIT slots.\n'
 fi
-if [[ "$(basename "$MANIFEST")" == adaptive-multirate-agc-v058-source.yaml ||
+# The generic v0.65 build is Rev.C 2R2T. It must not inherit the separately
+# qualified physical 1R1T artifact's high-rate claim or topology.
+if [[ "$(basename "$MANIFEST")" == wideband-fixed-v065-source.yaml ||
+      "$(basename "$MANIFEST")" == adaptive-multirate-agc-v058-source.yaml ||
       "$(basename "$MANIFEST")" == adaptive-random-dwell-v057-source.yaml ||
       "$(basename "$MANIFEST")" == adaptive-runtime-rates-v056-source.yaml ||
       "$(basename "$MANIFEST")" == adaptive-runtime-rates-source.yaml ||
@@ -252,6 +255,9 @@ packed_version="$(awk '$1 == "device-fw" {print $2; exit}' \
 printf 'Packaged device-fw: %s\n' "$packed_version"
 protected_version=''
 case "$(basename "$MANIFEST"):$RELEASE_STATE" in
+wideband-fixed-v065-source.yaml:candidate | wideband-fixed-v065-source.yaml:final-release)
+    protected_version='v0.65-plutoplus-spf-wideband-fixed'
+    ;;
 position-scan-v064-source.yaml:candidate | position-scan-v064-source.yaml:final-release)
     protected_version='v0.64-plutoplus-spf-position-scan'
     ;;

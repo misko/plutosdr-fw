@@ -38,6 +38,7 @@ jobs:
         github.ref == 'refs/heads/main') ||
        (github.event_name == 'workflow_dispatch' &&
         (github.ref == 'refs/heads/main' ||
+         github.ref == 'refs/heads/codex/wideband-fixed-v065' ||
          github.ref == 'refs/heads/codex/position-scan-v064' ||
          github.ref == 'refs/heads/codex/issue-119' ||
          github.ref == 'refs/heads/codex/v059-dual-rx-counter-fix' ||
@@ -109,7 +110,9 @@ jobs:
           github.ref == 'refs/heads/codex/v059-dual-rx-counter-fix' &&
           'dual-rx-counter-fix-v059-source.yaml' ||
           github.ref == 'refs/heads/main' &&
-          'position-scan-v064-source.yaml' ||
+          'wideband-fixed-v065-source.yaml' ||
+          github.ref == 'refs/heads/codex/wideband-fixed-v065' &&
+          'wideband-fixed-v065-source.yaml' ||
           github.ref == 'refs/heads/codex/position-scan-v064' &&
           'position-scan-v064-source.yaml' ||
           github.ref == 'refs/heads/codex/issue-119' &&
@@ -233,7 +236,9 @@ jobs:
         ${{ github.ref == 'refs/heads/codex/v059-dual-rx-counter-fix' &&
           'plutoplus-spf-dual-rx-counter-fix' ||
           github.ref == 'refs/heads/main' &&
-          'plutoplus-spf-position-scan-v064' ||
+          'plutoplus-spf-wideband-fixed-v065-2r2t' ||
+          github.ref == 'refs/heads/codex/wideband-fixed-v065' &&
+          'plutoplus-spf-wideband-fixed-v065-2r2t' ||
           github.ref == 'refs/heads/codex/position-scan-v064' &&
           'plutoplus-spf-position-scan-v064' ||
           github.ref == 'refs/heads/codex/issue-119' &&
@@ -828,6 +833,18 @@ jobs:
           test "$REQUESTED_RELEASE_VERSION" = \
             'v0.64-plutoplus-spf-position-scan'
 
+      # The generic build retains Rev.C 2R2T. The separately bound high-rate
+      # 1R1T artifact is packaged and qualified through scripts/v065.
+      - name: Require the exact wideband fixed candidate identity
+        if: >-
+          github.event_name == 'workflow_dispatch' &&
+          github.ref == 'refs/heads/codex/wideband-fixed-v065'
+        env:
+          REQUESTED_RELEASE_VERSION: ${{ inputs.release_version || '' }}
+        run: |
+          test "$REQUESTED_RELEASE_VERSION" = \
+            'v0.65-plutoplus-spf-wideband-fixed'
+
       - name: Require the exact final release identity
         if: >-
           github.event_name == 'workflow_dispatch' &&
@@ -836,7 +853,7 @@ jobs:
           REQUESTED_RELEASE_VERSION: ${{ inputs.release_version || '' }}
         run: |
           test "$REQUESTED_RELEASE_VERSION" = \
-            'v0.64-plutoplus-spf-position-scan'
+            'v0.65-plutoplus-spf-wideband-fixed'
 
       - name: Build, validate, and package
         id: build

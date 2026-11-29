@@ -203,14 +203,19 @@ def require_capture_records(fixed, witness, mode):
 
 
 def environment(transport):
-    fields = {}
-    for line in transport.run("fw_printenv", timeout_s=20).splitlines():
-        key, separator, value = line.partition("=")
-        require(
-            separator and key and key not in fields,
-            "invalid/duplicate U-Boot environment key",
-        )
-        fields[key] = value
+    from pluto_plus.flash_safety import decode_environment
+
+    # fw_printenv can render embedded newlines and the reviewed factory
+    # duplicate preboot entry. Decode the CRC-checked physical environment
+    # with the same explicit legacy exception as PPU's flash guard.
+    output = transport.run("od -An -v -tx1 /dev/mtdblock1", timeout_s=30)
+    raw = bytes.fromhex(output)
+    fields = {
+        key.decode("latin1"): value.decode("latin1")
+        for key, value in decode_environment(
+            raw, opaque_padding=True, allow_legacy_duplicate_preboot=True
+        ).items()
+    }
     require("fit_size" in fields, "missing U-Boot fit_size")
     return fields
 
