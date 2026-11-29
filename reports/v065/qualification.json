@@ -1,0 +1,513 @@
+{
+  "schema": "plutosdr-fw.v065-bench-qualification/v1",
+  "date_utc": "2026-11-29",
+  "status": "finite_capture_verified_and_60msps_passband_conditionally_qualified",
+  "passed": true,
+  "qualification_scope": "Serial-bound development-radio RAM bench; 60 MS/s with 56 MHz RX RF setting meets the 48 MHz relative-response target under the stated matched-reference assumption.",
+  "unconditional_receiver_bandwidth_qualification": false,
+  "live_starlink_xyz_decoded": false,
+  "radio": {
+    "uri": "ip:192.168.1.15",
+    "serial": "104000b29905000e17000800065934759d",
+    "physical_rx": 1,
+    "physical_tx": 2,
+    "logical_rx": 0,
+    "fixture": "Physical TX2 through 30 dB attenuation and splitter to RX1/RX2; only physical RX0 is captured in 1R1T."
+  },
+  "fixed_xyz_plan": {
+    "if_hz": 1342343750,
+    "field_layout_directory_bytes": 24,
+    "xyz_low_cell_edge_hz": 1319375000,
+    "xyz_high_cell_edge_hz": 1365312500,
+    "xyz_width_hz": 45937500,
+    "goal_usable_width_hz": 48000000,
+    "conservative_goal_margin_per_xyz_edge_hz": 1031250,
+    "mapping_status": "Nominal channel-2 IF for the tested layout; live LNB/SDR drift was not measured."
+  },
+  "preferred_configuration": {
+    "sample_rate_hz": 60000000,
+    "rx_rf_bandwidth_hz": 56000000,
+    "fixed_if_hz": 1342343750,
+    "passband_gain_mode": "manual",
+    "finite_burst_gain_modes_verified": [
+      "manual",
+      "slow_attack"
+    ]
+  },
+  "rates": [
+    {
+      "sample_rate_hz": 50000000,
+      "rf_bandwidth_hz": 50000000,
+      "gain_modes": [
+        {
+          "gain_mode": "manual",
+          "fixed_burst_verified": true,
+          "fixed_payload_bytes": 10000000,
+          "payload_samples": 2500000,
+          "witness_verified": true,
+          "witness_whole_capture_bytes": 15000000,
+          "witness_additional_bytes": 5000000,
+          "payload_counter_interval_bracketed": true,
+          "witness_final_boundary_bracketed": false,
+          "payload_exclusive_end_counter": 3068888745,
+          "witness_start_counter": 3068888745,
+          "payload_clipped_samples": 0,
+          "witness_clipped_samples": 0,
+          "cabled_tone_verified": true,
+          "cabled_tone_snr_db_10khz": 54.36551613878463,
+          "cabled_tone_power_dbfs": -34.95659812582511,
+          "cabled_tone_clipped_samples": 0,
+          "evidence": {
+            "fixed": "captures-r2/50m-manual/verified.json",
+            "witness": "witness-r2/50m-manual/verification.json",
+            "tone": "tone-bursts/50m-manual/verified.json",
+            "tone_metrics": "tone-bursts/50m-manual/tone-metrics.json"
+          }
+        },
+        {
+          "gain_mode": "slow_attack",
+          "fixed_burst_verified": true,
+          "fixed_payload_bytes": 10000000,
+          "payload_samples": 2500000,
+          "witness_verified": true,
+          "witness_whole_capture_bytes": 15000000,
+          "witness_additional_bytes": 5000000,
+          "payload_counter_interval_bracketed": true,
+          "witness_final_boundary_bracketed": false,
+          "payload_exclusive_end_counter": 3198410631,
+          "witness_start_counter": 3198410631,
+          "payload_clipped_samples": 0,
+          "witness_clipped_samples": 0,
+          "cabled_tone_verified": true,
+          "cabled_tone_snr_db_10khz": 58.60929434413174,
+          "cabled_tone_power_dbfs": -10.21046778126945,
+          "cabled_tone_clipped_samples": 0,
+          "evidence": {
+            "fixed": "captures-r2/50m-slow-agc/verified.json",
+            "witness": "witness-r2/50m-slow-agc/verification.json",
+            "tone": "tone-bursts/50m-slow-agc/verified.json",
+            "tone_metrics": "tone-bursts/50m-slow-agc/tone-metrics.json"
+          }
+        }
+      ],
+      "passband_gain_mode": "manual",
+      "manual_gain_db": 40,
+      "sweep_points": 55,
+      "reference_offset_hz": 782024.0,
+      "normalization_offset_hz": 500000.0,
+      "measured_minus_3db_width_hz": 39533357.87306762,
+      "width_sampling_bracket_hz": [
+        38000000.0,
+        40000000.0
+      ],
+      "minus_3db_edges": {
+        "left": {
+          "status": "bracketed",
+          "frequency_hz": 1322029514.5867374,
+          "bracket_hz": [
+            1321593750.0,
+            1322593750.0
+          ],
+          "bracket_width_hz": 1000000.0,
+          "interpolation_uncertainty_hz": 564235.4132626057,
+          "threshold_bracket_confident": true
+        },
+        "right": {
+          "status": "bracketed",
+          "frequency_hz": 1361562872.459805,
+          "bracket_hz": [
+            1360593750.0,
+            1361593750.0
+          ],
+          "bracket_width_hz": 1000000.0,
+          "interpolation_uncertainty_hz": 969122.4598050117,
+          "threshold_bracket_confident": true
+        }
+      },
+      "xyz_edge_margins": {
+        "lower_hz": -2654514.5867373943,
+        "upper_hz": -3749627.5401949883,
+        "lower_sampling_interval_hz": [
+          -3218750.0,
+          -2218750.0
+        ],
+        "upper_sampling_interval_hz": [
+          -4718750.0,
+          -3718750.0
+        ]
+      },
+      "goal": {
+        "status": "conditional_fail",
+        "width_hz": 48000000.0,
+        "reasons": [],
+        "coverage_error": null,
+        "edge_attenuation": {
+          "left": {
+            "frequency_hz": 1318343750.0,
+            "attenuation_db": 7.680316763637629,
+            "uncertainty_db": 0.0
+          },
+          "right": {
+            "frequency_hz": 1366343750.0,
+            "attenuation_db": 7.59475448623161,
+            "uncertainty_db": 0.0
+          }
+        },
+        "response_with_uncertainty_pass": false,
+        "minimum_snr_db": 35.02067278286879,
+        "required_snr_db": 20.0,
+        "noise_bandwidth_hz": 10000.0,
+        "clipped_samples": 0.0
+      },
+      "calibrated_rx_response": false,
+      "matched_tone_relative_rx_response": true,
+      "reference_lo_variation_bound_db": null
+    },
+    {
+      "sample_rate_hz": 60000000,
+      "rf_bandwidth_hz": 56000000,
+      "gain_modes": [
+        {
+          "gain_mode": "manual",
+          "fixed_burst_verified": true,
+          "fixed_payload_bytes": 12000000,
+          "payload_samples": 3000000,
+          "witness_verified": true,
+          "witness_whole_capture_bytes": 18000000,
+          "witness_additional_bytes": 6000000,
+          "payload_counter_interval_bracketed": true,
+          "witness_final_boundary_bracketed": false,
+          "payload_exclusive_end_counter": 3347362095,
+          "witness_start_counter": 3347362095,
+          "payload_clipped_samples": 0,
+          "witness_clipped_samples": 0,
+          "cabled_tone_verified": true,
+          "cabled_tone_snr_db_10khz": 54.345421810173534,
+          "cabled_tone_power_dbfs": -34.93669795307861,
+          "cabled_tone_clipped_samples": 0,
+          "evidence": {
+            "fixed": "captures-r2/60m-manual/verified.json",
+            "witness": "witness-r2/60m-manual/verification.json",
+            "tone": "tone-bursts/60m-manual/verified.json",
+            "tone_metrics": "tone-bursts/60m-manual/tone-metrics.json"
+          }
+        },
+        {
+          "gain_mode": "slow_attack",
+          "fixed_burst_verified": true,
+          "fixed_payload_bytes": 12000000,
+          "payload_samples": 3000000,
+          "witness_verified": true,
+          "witness_whole_capture_bytes": 18000000,
+          "witness_additional_bytes": 6000000,
+          "payload_counter_interval_bracketed": true,
+          "witness_final_boundary_bracketed": false,
+          "payload_exclusive_end_counter": 3505249953,
+          "witness_start_counter": 3505249953,
+          "payload_clipped_samples": 0,
+          "witness_clipped_samples": 0,
+          "cabled_tone_verified": true,
+          "cabled_tone_snr_db_10khz": 57.94062607463629,
+          "cabled_tone_power_dbfs": -10.19711021319946,
+          "cabled_tone_clipped_samples": 0,
+          "evidence": {
+            "fixed": "captures-r2/60m-slow-agc/verified.json",
+            "witness": "witness-r2/60m-slow-agc/verification.json",
+            "tone": "tone-bursts/60m-slow-agc/verified.json",
+            "tone_metrics": "tone-bursts/60m-slow-agc/tone-metrics.json"
+          }
+        }
+      ],
+      "passband_gain_mode": "manual",
+      "manual_gain_db": 40,
+      "sweep_points": 60,
+      "reference_offset_hz": 938429.0,
+      "normalization_offset_hz": 500000.0,
+      "measured_minus_3db_width_hz": 49681316.03958297,
+      "width_sampling_bracket_hz": [
+        49000000.0,
+        51000000.0
+      ],
+      "minus_3db_edges": {
+        "left": {
+          "status": "bracketed",
+          "frequency_hz": 1317882686.2917235,
+          "bracket_hz": [
+            1317343750.0,
+            1318343750.0
+          ],
+          "bracket_width_hz": 1000000.0,
+          "interpolation_uncertainty_hz": 538936.2917234898,
+          "threshold_bracket_confident": true
+        },
+        "right": {
+          "status": "bracketed",
+          "frequency_hz": 1367564002.3313065,
+          "bracket_hz": [
+            1367343750.0,
+            1368343750.0
+          ],
+          "bracket_width_hz": 1000000.0,
+          "interpolation_uncertainty_hz": 779747.6686935425,
+          "threshold_bracket_confident": true
+        }
+      },
+      "xyz_edge_margins": {
+        "lower_hz": 1492313.7082765102,
+        "upper_hz": 2251502.3313064575,
+        "lower_sampling_interval_hz": [
+          1031250.0,
+          2031250.0
+        ],
+        "upper_sampling_interval_hz": [
+          2031250.0,
+          3031250.0
+        ]
+      },
+      "goal": {
+        "status": "conditional_pass",
+        "width_hz": 48000000.0,
+        "reasons": [],
+        "coverage_error": null,
+        "edge_attenuation": {
+          "left": {
+            "frequency_hz": 1318343750.0,
+            "attenuation_db": 2.658829460267782,
+            "uncertainty_db": 0.0
+          },
+          "right": {
+            "frequency_hz": 1366343750.0,
+            "attenuation_db": 2.2074582275660646,
+            "uncertainty_db": 0.0
+          }
+        },
+        "response_with_uncertainty_pass": true,
+        "minimum_snr_db": 43.96299761928929,
+        "required_snr_db": 20.0,
+        "noise_bandwidth_hz": 10000.0,
+        "clipped_samples": 0.0
+      },
+      "calibrated_rx_response": false,
+      "matched_tone_relative_rx_response": true,
+      "reference_lo_variation_bound_db": null
+    }
+  ],
+  "passband_method": {
+    "method": "Same absolute RF tone and TX-settings hash, paired centered-reference and fixed-RX-LO captures; normalize the ratio at +0.5 MHz.",
+    "absolute_input_power_characterized": false,
+    "calibrated_rx_response": false,
+    "assumption": "Central-offset RX response remains stable across the reference LO sweep; LO-dependent gain, calibration and matching changes are not independently removed.",
+    "reference_offsets_hz": {
+      "50_msps": 782024.0,
+      "60_msps": 938429.0
+    },
+    "noise_bandwidth_hz": 10000,
+    "maximum_crossing_bracket_hz": 1000000,
+    "interpolation": "Linear in dB inside measured brackets; no extrapolation.",
+    "systematic_lo_variation_bound_established": false,
+    "uncertainty": "Frequency sampling brackets are not statistical confidence intervals. Zero reported point uncertainty does not establish zero systematic uncertainty."
+  },
+  "first_50msps_failure": {
+    "layer": "Receive passband under the tested 50 MS/s, 50 MHz RX RF configuration",
+    "clock_or_finite_ddr_failure": false,
+    "analog_versus_digital_filter_cause_isolated": false
+  },
+  "payload_continuity_proof": {
+    "fixed_bursts": "Two 25 ms frames, 50 ms payload; exact byte counts, hashes, sealed metadata and adjacent source counters.",
+    "witness_bursts": "Three 25 ms frames, explicitly 75 ms total. The first two are payload; retained third-frame start equals the payload exclusive end.",
+    "last_witness_boundary_bracketed": false,
+    "dma_status_limit": "Per-frame RX DMA overflow-latch reads reject observed overflow/read failure; kernel resubmission clears the latch, so these observations alone are not a cumulative overflow history."
+  },
+  "artifact": {
+    "firmware": "v0.65-plutoplus-spf-wideband-fixed",
+    "firmware_source": "f9146994df24a28ee7cd0aa24832170b566fcb84",
+    "kernel_source": "5bc91a9be7dd19b8528506a025fc6a89c0273420",
+    "libiio_source": "927947d80ba19a145b7e4e9d4c54bb7e3d4a56ca",
+    "fit_sha256": "9e76e90de7ef50c07663677f438334dea8dd554088e31d435c2b8eeed991c13b",
+    "dfu_sha256": "26e2b00587d982ba4e31c7b75b312126e32c1079d5ac54fbfadd0023533a3bd5",
+    "iiod_sha256": "4fb57d7f7c80e741db446b62203f183c3289d3dc21cb8aa0293195932e06cbe9",
+    "libiio_sha256": "32c6c9cb75d2154cf7d017ced006c11b60a9d1e51043279c114ce05489dd60cf",
+    "parent_fit_sha256": "0529df3dfba4d477f6b9fb23cf73bd658084593f9c3de48080e677f77a9d0980",
+    "parent_dfu_sha256": "b9aeeb8f4e6e8e88c3b88b8af5d69fd1e7e0ed7b5fb5bb31a22b65eea9e31ddc",
+    "ram_only": true,
+    "kernel_and_fpga_preserved": true
+  },
+  "artifact_record": {
+    "path": "/srv/bulk/leo/wideband-fixed-v065/firmware/1r1t-ram/artifact.json",
+    "sha256": "59c425c183839254aa1acf61f9f89814e6ec13618f7263efad08e2058f2f8326",
+    "build_time_hardware_qualified_flag": false,
+    "note": "Build-time qualification placeholders predate these bench measurements; this report states the measured scope separately."
+  },
+  "runtime_source_binding": {
+    "serial": "104000b29905000e17000800065934759d",
+    "uri": "ip:192.168.1.15",
+    "libiio_source": "927947d80ba19a145b7e4e9d4c54bb7e3d4a56ca",
+    "hardware_runtime_verified": true,
+    "iiod_sha256": "4fb57d7f7c80e741db446b62203f183c3289d3dc21cb8aa0293195932e06cbe9",
+    "observed_iiod_sha256": "4fb57d7f7c80e741db446b62203f183c3289d3dc21cb8aa0293195932e06cbe9",
+    "ram_attestation": "ram-r2b/attestation.json"
+  },
+  "restoration": {
+    "restored": true,
+    "all_qspi_and_environment_unchanged": true,
+    "baseline_firmware": "v0.64-plutoplus-spf-position-scan",
+    "physical_2r2t_restored": true,
+    "original_receiver_settings_restored": true,
+    "all_buffers_disabled": true,
+    "qspi_sha256": {
+      "mtd0": "b14aa2ede1151d6ae3e83754bcbd58567148be544ba65be6bc78c17e0b2ae43f",
+      "mtd1": "8ffa04806ef7904f8ae6ebde143840fcbc71a6fff6b61587f755279c6a210b87",
+      "mtd2": "c367d2dfb0c14bd807efbb83f8bea131a7c4f24b5c5557b6d27c0cfa4e2552fd",
+      "mtd3": "f9e87c9d118d5e3a23d069d6498be11795371aed2cf9de54b374ada21d9147c8"
+    }
+  },
+  "rf_campaign": {
+    "schema": "plutosdr-fw.v065-rf-collection-summary/v1",
+    "radio": "192.168.1.15",
+    "serial": "104000b29905000e17000800065934759d",
+    "RF_collection_closed": true,
+    "first_utc": "2026-11-29T01:41:18.598582+00:00",
+    "last_utc": "2026-11-29T02:05:46.459237+00:00",
+    "campaign_wall_seconds": 1467.860762354,
+    "conservative_reserved_rf_seconds": 12.800000000000047,
+    "attempts": 254,
+    "failed_attempts": 2,
+    "wall_under_30_minutes": true,
+    "last_RF_capture_closed": true,
+    "automation_kept_paused": true,
+    "rooftop_radio_untouched": true
+  },
+  "evidence_root": "/srv/bulk/leo/wideband-fixed-v065/evidence",
+  "evidence_files": {
+    "plots/50m/passband.json": {
+      "path": "/srv/bulk/leo/wideband-fixed-v065/evidence/plots/50m/passband.json",
+      "sha256": "0f4248f954bd3f361af8cde5e3316cddac0c5aa8ce49aa8607f81abd35ac5322"
+    },
+    "sweeps/passband-50m/measurements.json": {
+      "path": "/srv/bulk/leo/wideband-fixed-v065/evidence/sweeps/passband-50m/measurements.json",
+      "sha256": "e96e063c883afbb6fe1e1936f6f4e0ab9588e1195a8151a9b0e3319e7154e90d"
+    },
+    "captures-r2/50m-manual/verified.json": {
+      "path": "/srv/bulk/leo/wideband-fixed-v065/evidence/captures-r2/50m-manual/verified.json",
+      "sha256": "75c69aef811d60eb6d34fd294e0ca498fdece639b6ced6e9f493cf99ca641fbf"
+    },
+    "witness-r2/50m-manual/verification.json": {
+      "path": "/srv/bulk/leo/wideband-fixed-v065/evidence/witness-r2/50m-manual/verification.json",
+      "sha256": "37f9fe06675eeaca4939231b60220164b75a75dbb2a66b7902d20ab8367a4762"
+    },
+    "tone-bursts/50m-manual/verified.json": {
+      "path": "/srv/bulk/leo/wideband-fixed-v065/evidence/tone-bursts/50m-manual/verified.json",
+      "sha256": "d310cba8c89fe378723c8ac7fb0c7e051d69af534240abfdc2caf07c8d75c63e"
+    },
+    "tone-bursts/50m-manual/tone-metrics.json": {
+      "path": "/srv/bulk/leo/wideband-fixed-v065/evidence/tone-bursts/50m-manual/tone-metrics.json",
+      "sha256": "e3764241cf78fc61bcf4ce7aa8fd0525e19af0b4023404d84ac2b74259608c5a"
+    },
+    "tone-bursts/50m-manual/capture.json": {
+      "path": "/srv/bulk/leo/wideband-fixed-v065/evidence/tone-bursts/50m-manual/capture.json",
+      "sha256": "1bf47ce17119d64c0caca2c503c796efc8a7d98789e5d8ecc78b6201681b6a60"
+    },
+    "captures-r2/50m-slow-agc/verified.json": {
+      "path": "/srv/bulk/leo/wideband-fixed-v065/evidence/captures-r2/50m-slow-agc/verified.json",
+      "sha256": "76b0d2ad486569c6dbc07651c54d14776d10712e943aaf30af7bd60f48e25aec"
+    },
+    "witness-r2/50m-slow-agc/verification.json": {
+      "path": "/srv/bulk/leo/wideband-fixed-v065/evidence/witness-r2/50m-slow-agc/verification.json",
+      "sha256": "3e0c92e82aef4965cc6d3ac4412d6701a553128596a27e9e0e4c5dcc58aecc89"
+    },
+    "tone-bursts/50m-slow-agc/verified.json": {
+      "path": "/srv/bulk/leo/wideband-fixed-v065/evidence/tone-bursts/50m-slow-agc/verified.json",
+      "sha256": "99baaaacbcb0b27064f3e9f9e8f8531a10f9e9f4184c3042f4700ff02afd018b"
+    },
+    "tone-bursts/50m-slow-agc/tone-metrics.json": {
+      "path": "/srv/bulk/leo/wideband-fixed-v065/evidence/tone-bursts/50m-slow-agc/tone-metrics.json",
+      "sha256": "17ff06857f776991c81fd0b88293f909dae60b5ee3b68ece81f8945fbdd27a8c"
+    },
+    "tone-bursts/50m-slow-agc/capture.json": {
+      "path": "/srv/bulk/leo/wideband-fixed-v065/evidence/tone-bursts/50m-slow-agc/capture.json",
+      "sha256": "4543de3a0fd3e0ee03dc9c8a819f9b8f15c5aef5e7d48f0ce48451a951d65d28"
+    },
+    "plots/60m/passband.json": {
+      "path": "/srv/bulk/leo/wideband-fixed-v065/evidence/plots/60m/passband.json",
+      "sha256": "2c92f369b3ceb7af96553e5eae00fb3806e46459dfceca7e9d3c5a2e769d0573"
+    },
+    "sweeps/passband-60m/measurements.json": {
+      "path": "/srv/bulk/leo/wideband-fixed-v065/evidence/sweeps/passband-60m/measurements.json",
+      "sha256": "fab6be425661d01f97a5debe79bf0e8f1c7beab0bd49384883c48211077b7c1d"
+    },
+    "captures-r2/60m-manual/verified.json": {
+      "path": "/srv/bulk/leo/wideband-fixed-v065/evidence/captures-r2/60m-manual/verified.json",
+      "sha256": "6e8c60675814a87a0d8a3af76b4b599793b91d4ac8dfcc616aadaa63d437b300"
+    },
+    "witness-r2/60m-manual/verification.json": {
+      "path": "/srv/bulk/leo/wideband-fixed-v065/evidence/witness-r2/60m-manual/verification.json",
+      "sha256": "f9b53e7fe36840234673f11656828a6a0557bc30b16acd5072bb4be40dd9de5b"
+    },
+    "tone-bursts/60m-manual/verified.json": {
+      "path": "/srv/bulk/leo/wideband-fixed-v065/evidence/tone-bursts/60m-manual/verified.json",
+      "sha256": "4af4f41cd95fa7ed6a089665b7840630063734ceb78efb94750bbcfd4d98ec8c"
+    },
+    "tone-bursts/60m-manual/tone-metrics.json": {
+      "path": "/srv/bulk/leo/wideband-fixed-v065/evidence/tone-bursts/60m-manual/tone-metrics.json",
+      "sha256": "dd4456f9bd4e917f5336d0c9ab05d7bd2275dd09adec9fbf28dcb41f61ebe3d8"
+    },
+    "tone-bursts/60m-manual/capture.json": {
+      "path": "/srv/bulk/leo/wideband-fixed-v065/evidence/tone-bursts/60m-manual/capture.json",
+      "sha256": "8147f5018315878140308b6345099f7bda878d3e3695bf7d3f7139b5677b979a"
+    },
+    "captures-r2/60m-slow-agc/verified.json": {
+      "path": "/srv/bulk/leo/wideband-fixed-v065/evidence/captures-r2/60m-slow-agc/verified.json",
+      "sha256": "ed7a29712362db92849882e3d034e011bd6f3f1d6436361071efe3bd0ff661f8"
+    },
+    "witness-r2/60m-slow-agc/verification.json": {
+      "path": "/srv/bulk/leo/wideband-fixed-v065/evidence/witness-r2/60m-slow-agc/verification.json",
+      "sha256": "5f7e1afa4baee25d3410afacbc3da88b1263bf51e254db939161d98bd1631afa"
+    },
+    "tone-bursts/60m-slow-agc/verified.json": {
+      "path": "/srv/bulk/leo/wideband-fixed-v065/evidence/tone-bursts/60m-slow-agc/verified.json",
+      "sha256": "b0ea481bec87ff7876f8992dae0153edccedafdb20eff7b2cf7760239224caa4"
+    },
+    "tone-bursts/60m-slow-agc/tone-metrics.json": {
+      "path": "/srv/bulk/leo/wideband-fixed-v065/evidence/tone-bursts/60m-slow-agc/tone-metrics.json",
+      "sha256": "52a0029b9c4370c5353fdd4bba5e47e24b4c1fb32e6d67951eaaa6817d2d43e3"
+    },
+    "tone-bursts/60m-slow-agc/capture.json": {
+      "path": "/srv/bulk/leo/wideband-fixed-v065/evidence/tone-bursts/60m-slow-agc/capture.json",
+      "sha256": "9702ba8b89ad456e0a956f6692e2ffd77e5032208c00cda89b0a0d18482119b5"
+    },
+    "r2-runtime-binding.json": {
+      "path": "/srv/bulk/leo/wideband-fixed-v065/evidence/r2-runtime-binding.json",
+      "sha256": "f1eca72e6319b083a422029e3c0e7a5c660763fc5871cc4dccc8215d61f04c09"
+    },
+    "restored-receiver-readback.json": {
+      "path": "/srv/bulk/leo/wideband-fixed-v065/evidence/restored-receiver-readback.json",
+      "sha256": "866da556f6161c036011b42dd09fd75c92efb993d71e42c1e319ffc8d9c165eb"
+    },
+    "rf-collection-summary.json": {
+      "path": "/srv/bulk/leo/wideband-fixed-v065/evidence/rf-collection-summary.json",
+      "sha256": "028dab9ef63eec0f21e7bb24e4c48057d6f4a7bcf7f91745ac141d0aac3a72e6"
+    },
+    "ram-r2b/restore/after.json": {
+      "path": "/srv/bulk/leo/wideband-fixed-v065/evidence/ram-r2b/restore/after.json",
+      "sha256": "7a805f5905e04915eea42ec8a5c16d5cc887e41e1586618067a3879ada4f29c2"
+    },
+    "ram-r2b/restore/result.json": {
+      "path": "/srv/bulk/leo/wideband-fixed-v065/evidence/ram-r2b/restore/result.json",
+      "sha256": "8bfe8d883adaa465b374a1656f6e4148771133b04c10c243a0412efb2593edbc"
+    }
+  },
+  "limitations": [
+    "No external power calibration or independently quantified RX LO-dependent reference response.",
+    "No live Starlink or LNB feed; cabled tone and native-counter evidence do not demonstrate decoded same-frame XYZ.",
+    "The two tested configurations change sampling rate and RX RF bandwidth together; analog and digital filter contributions were not isolated.",
+    "Finite DDR capture was qualified; sustained high-rate Ethernet and high-rate Fast Lock hopping were not qualified.",
+    "Only the two-frame payload of the separate three-frame witness captures has the successor-counter boundary proof."
+  ],
+  "date_local": "2026-11-28",
+  "local_timezone": "America/Los_Angeles",
+  "offline_checks": {
+    "native_tests_passed": 27,
+    "python_tests_passed": 57,
+    "lint_passed": true
+  }
+}
