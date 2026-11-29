@@ -208,7 +208,9 @@ def environment(transport):
     # fw_printenv can render embedded newlines and the reviewed factory
     # duplicate preboot entry. Decode the CRC-checked physical environment
     # with the same explicit legacy exception as PPU's flash guard.
-    output = transport.run("od -An -v -tx1 /dev/mtdblock1", timeout_s=30)
+    output = transport.run(
+        "/bin/sh -s", stdin=b"set -eu\nod -An -v -tx1 /dev/mtdblock1\n", timeout_s=30
+    )
     raw = bytes.fromhex(output)
     fields = {
         key.decode("latin1"): value.decode("latin1")
@@ -393,7 +395,11 @@ def main(argv=None):
         ram.save(args.evidence / "environment-after.json", env_after)
         require_persistent_return(before, after, binding, env_before, env_after)
         fit_hash = transport.run(
-            f"head -c {binding['fit_bytes']} /dev/mtdblock3 | sha256sum", timeout_s=60
+            "/bin/sh -s",
+            stdin=(
+                f"set -eu\nhead -c {binding['fit_bytes']} /dev/mtdblock3 | sha256sum\n"
+            ).encode(),
+            timeout_s=60,
         ).split()[0]
         require(fit_hash == binding["fit_sha256"], "post-reboot QSPI FIT mismatch")
         enrollment, usb = ram.enroll_usb(
