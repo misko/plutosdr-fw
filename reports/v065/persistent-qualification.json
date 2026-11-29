@@ -1,0 +1,1047 @@
+{
+  "schema": "plutosdr-fw.v065-persistent-qualification/v1",
+  "serial": "104000b29905000e17000800065934759d",
+  "firmware": "v0.65-plutoplus-spf-wideband-fixed",
+  "dfu_sha256": "26e2b00587d982ba4e31c7b75b312126e32c1079d5ac54fbfadd0023533a3bd5",
+  "fit_sha256": "9e76e90de7ef50c07663677f438334dea8dd554088e31d435c2b8eeed991c13b",
+  "boot_id": "3f983ff5-7858-44eb-bab7-632e96709c19",
+  "fresh_50": {
+    "schema": "spf.fixed-highrate-verification/v1",
+    "verified": true,
+    "uri": "ip:192.168.1.15",
+    "serial": "104000b29905000e17000800065934759d",
+    "requested_if_hz": 1342343750,
+    "fixed_if_qualification": true,
+    "actual_if_hz": 1342343748,
+    "sample_rate_hz": 50000000,
+    "rf_bandwidth_hz": 50000000,
+    "gain_mode": "manual",
+    "frames": 2,
+    "samples_per_rx": 2500000,
+    "iq_bytes": 10000000,
+    "sealed_before_download": true,
+    "consecutive_hardware_counters": true,
+    "no_observed_overrun": true,
+    "rx_restored": true,
+    "source_capture_sha256": "6b47119427ee568a6a6938106f70bdee05e92e0391c473449847f97453c283a4",
+    "iq_sha256": [
+      "e580a78528eff60da4e21ca15ad55c1f752e4a1255dc2d3f0b61c2a309084e93",
+      "ccdc721d0001d029962951f161e629976402a9a7ec97c5aceb82a0c93adc398a"
+    ],
+    "first_sample_sequence": 3132704358,
+    "end_sample_sequence": 3135204358,
+    "adc_bits": 12,
+    "clipped_components": 0,
+    "clipped_samples": 0,
+    "unclipped": true,
+    "per_frame_statistics": [
+      {
+        "adc_bits": 12,
+        "adc_minimum": -2048,
+        "adc_maximum": 2047,
+        "complex_samples": 1250000,
+        "components": 2500000,
+        "minimum_component": -30,
+        "maximum_component": 29,
+        "peak_abs_component": 30,
+        "peak_fraction_full_scale": 0.0146484375,
+        "clipped_components": 0,
+        "clipped_complex_samples": 0,
+        "clipping_fraction": 0.0,
+        "energy_sum": 104707158,
+        "mean_component_power": 41.8828632,
+        "power_dbfs": -50.00623541308126
+      },
+      {
+        "adc_bits": 12,
+        "adc_minimum": -2048,
+        "adc_maximum": 2047,
+        "complex_samples": 1250000,
+        "components": 2500000,
+        "minimum_component": -31,
+        "maximum_component": 31,
+        "peak_abs_component": 31,
+        "peak_fraction_full_scale": 0.01513671875,
+        "clipped_components": 0,
+        "clipped_complex_samples": 0,
+        "clipping_fraction": 0.0,
+        "energy_sum": 108621387,
+        "mean_component_power": 43.4485548,
+        "power_dbfs": -49.846845692273554
+      }
+    ]
+  },
+  "witness": {
+    "60m-manual": {
+      "schema": "spf.fixed-highrate-witness-verification/v1",
+      "verified": true,
+      "serial": "104000b29905000e17000800065934759d",
+      "uri": "ip:192.168.1.15",
+      "requested_if_hz": 1342343750,
+      "sample_rate_hz": 60000000,
+      "gain_mode": "manual",
+      "rf_bandwidth_hz": 56000000,
+      "payload_frames": 2,
+      "acquired_frames": 3,
+      "payload_iq_bytes": 12000000,
+      "witness_iq_bytes": 6000000,
+      "whole_capture_iq_bytes": 18000000,
+      "nominal_capture_seconds": 0.075,
+      "payload_counter_interval_bracketed": true,
+      "payload_first_counter": 3181870596,
+      "payload_exclusive_end_counter": 3184870596,
+      "witness_start_counter": 3184870596,
+      "witness_final_boundary_bracketed": false,
+      "sealed_before_download": true,
+      "rx_restored": true,
+      "source_capture_sha256": "99791b3bce74e04d40c384465e961f74e1d57f4bd358361cd942fc4286b569da",
+      "source_binding": {
+        "serial": "104000b29905000e17000800065934759d",
+        "uri": "ip:192.168.1.15",
+        "libiio_source": "927947d80ba19a145b7e4e9d4c54bb7e3d4a56ca",
+        "hardware_runtime_verified": true,
+        "iiod_sha256": "4fb57d7f7c80e741db446b62203f183c3289d3dc21cb8aa0293195932e06cbe9",
+        "observed_iiod_sha256": "4fb57d7f7c80e741db446b62203f183c3289d3dc21cb8aa0293195932e06cbe9",
+        "persistent_attestation": "flash/attestation.json",
+        "persistent_attestation_sha256": "03b194fda2398a45278e7b8f4fdbdf9ffe1ed73f385791bec0662676a14a29ea",
+        "boot_id": "3f983ff5-7858-44eb-bab7-632e96709c19"
+      },
+      "payload_clipped_samples": 0,
+      "witness_clipped_samples": 0,
+      "payload_unclipped": true,
+      "witness_unclipped": true,
+      "per_frame_statistics": [
+        {
+          "adc_bits": 12,
+          "adc_minimum": -2048,
+          "adc_maximum": 2047,
+          "complex_samples": 1500000,
+          "components": 3000000,
+          "minimum_component": -31,
+          "maximum_component": 31,
+          "peak_abs_component": 31,
+          "peak_fraction_full_scale": 0.01513671875,
+          "clipped_components": 0,
+          "clipped_complex_samples": 0,
+          "clipping_fraction": 0.0,
+          "energy_sum": 110876997,
+          "mean_component_power": 36.958999,
+          "power_dbfs": -50.54939704361018
+        },
+        {
+          "adc_bits": 12,
+          "adc_minimum": -2048,
+          "adc_maximum": 2047,
+          "complex_samples": 1500000,
+          "components": 3000000,
+          "minimum_component": -32,
+          "maximum_component": 32,
+          "peak_abs_component": 32,
+          "peak_fraction_full_scale": 0.015625,
+          "clipped_components": 0,
+          "clipped_complex_samples": 0,
+          "clipping_fraction": 0.0,
+          "energy_sum": 115390679,
+          "mean_component_power": 38.46355966666667,
+          "power_dbfs": -50.376104304239824
+        },
+        {
+          "adc_bits": 12,
+          "adc_minimum": -2048,
+          "adc_maximum": 2047,
+          "complex_samples": 1500000,
+          "components": 3000000,
+          "minimum_component": -34,
+          "maximum_component": 29,
+          "peak_abs_component": 34,
+          "peak_fraction_full_scale": 0.0166015625,
+          "clipped_components": 0,
+          "clipped_complex_samples": 0,
+          "clipping_fraction": 0.0,
+          "energy_sum": 115042934,
+          "mean_component_power": 38.34764466666667,
+          "power_dbfs": -50.389212101083196
+        }
+      ],
+      "iq_sha256": [
+        "1127ee2f673044dca41e6edfad390df20207aa066eebf8c99ab0e89969e96942",
+        "d32605e0d7de79a74ad2aea11febe5f07f42659ca9feb78c0d861ab83418f995",
+        "efabfefe8a920ebb3f191179a8c4e7c4a9da74db15d3a0f60d924cea5604bb32"
+      ],
+      "proof_scope": "Third-frame start brackets the two-frame payload end; per-frame DMA-latch observations alone are not a cumulative overflow history, and the witness has no successor bracket."
+    },
+    "60m-slow-agc": {
+      "schema": "spf.fixed-highrate-witness-verification/v1",
+      "verified": true,
+      "serial": "104000b29905000e17000800065934759d",
+      "uri": "ip:192.168.1.15",
+      "requested_if_hz": 1342343750,
+      "sample_rate_hz": 60000000,
+      "gain_mode": "slow_attack",
+      "rf_bandwidth_hz": 56000000,
+      "payload_frames": 2,
+      "acquired_frames": 3,
+      "payload_iq_bytes": 12000000,
+      "witness_iq_bytes": 6000000,
+      "whole_capture_iq_bytes": 18000000,
+      "nominal_capture_seconds": 0.075,
+      "payload_counter_interval_bracketed": true,
+      "payload_first_counter": 3337554522,
+      "payload_exclusive_end_counter": 3340554522,
+      "witness_start_counter": 3340554522,
+      "witness_final_boundary_bracketed": false,
+      "sealed_before_download": true,
+      "rx_restored": true,
+      "source_capture_sha256": "f263a78735bb964d943aac2a199126614f9b234d29ce5a56aaefa9a2d4f35b02",
+      "source_binding": {
+        "serial": "104000b29905000e17000800065934759d",
+        "uri": "ip:192.168.1.15",
+        "libiio_source": "927947d80ba19a145b7e4e9d4c54bb7e3d4a56ca",
+        "hardware_runtime_verified": true,
+        "iiod_sha256": "4fb57d7f7c80e741db446b62203f183c3289d3dc21cb8aa0293195932e06cbe9",
+        "observed_iiod_sha256": "4fb57d7f7c80e741db446b62203f183c3289d3dc21cb8aa0293195932e06cbe9",
+        "persistent_attestation": "flash/attestation.json",
+        "persistent_attestation_sha256": "03b194fda2398a45278e7b8f4fdbdf9ffe1ed73f385791bec0662676a14a29ea",
+        "boot_id": "3f983ff5-7858-44eb-bab7-632e96709c19"
+      },
+      "payload_clipped_samples": 0,
+      "witness_clipped_samples": 0,
+      "payload_unclipped": true,
+      "witness_unclipped": true,
+      "per_frame_statistics": [
+        {
+          "adc_bits": 12,
+          "adc_minimum": -2048,
+          "adc_maximum": 2047,
+          "complex_samples": 1500000,
+          "components": 3000000,
+          "minimum_component": -364,
+          "maximum_component": 366,
+          "peak_abs_component": 366,
+          "peak_fraction_full_scale": 0.1787109375,
+          "clipped_components": 0,
+          "clipped_complex_samples": 0,
+          "clipping_fraction": 0.0,
+          "energy_sum": 15222033391,
+          "mean_component_power": 5074.011130333333,
+          "power_dbfs": -29.173084890539506
+        },
+        {
+          "adc_bits": 12,
+          "adc_minimum": -2048,
+          "adc_maximum": 2047,
+          "complex_samples": 1500000,
+          "components": 3000000,
+          "minimum_component": -471,
+          "maximum_component": 500,
+          "peak_abs_component": 500,
+          "peak_fraction_full_scale": 0.244140625,
+          "clipped_components": 0,
+          "clipped_complex_samples": 0,
+          "clipping_fraction": 0.0,
+          "energy_sum": 18224010148,
+          "mean_component_power": 6074.670049333334,
+          "power_dbfs": -28.391372107562283
+        },
+        {
+          "adc_bits": 12,
+          "adc_minimum": -2048,
+          "adc_maximum": 2047,
+          "complex_samples": 1500000,
+          "components": 3000000,
+          "minimum_component": -401,
+          "maximum_component": 441,
+          "peak_abs_component": 441,
+          "peak_fraction_full_scale": 0.21533203125,
+          "clipped_components": 0,
+          "clipped_complex_samples": 0,
+          "clipping_fraction": 0.0,
+          "energy_sum": 18212630703,
+          "mean_component_power": 6070.876901,
+          "power_dbfs": -28.394084778223394
+        }
+      ],
+      "iq_sha256": [
+        "fc963ac92316520f97eb214aab147c9d11cc9ed65d21789d7905553f9816b0d8",
+        "3490149c54b9ebd5f07898761becf725a3aca9246defd97865c0f64d1b0c4808",
+        "cd847f0e19a83345ec08b597b1b9821f8707e2eb28e64eb4665f3144bbabd296"
+      ],
+      "proof_scope": "Third-frame start brackets the two-frame payload end; per-frame DMA-latch observations alone are not a cumulative overflow history, and the witness has no successor bracket."
+    }
+  },
+  "cw": {
+    "60m-manual": {
+      "verification": {
+        "schema": "spf.fixed-highrate-verification/v1",
+        "verified": true,
+        "uri": "ip:192.168.1.15",
+        "serial": "104000b29905000e17000800065934759d",
+        "requested_if_hz": 1342343750,
+        "fixed_if_qualification": true,
+        "actual_if_hz": 1342343748,
+        "sample_rate_hz": 60000000,
+        "rf_bandwidth_hz": 56000000,
+        "gain_mode": "manual",
+        "frames": 2,
+        "samples_per_rx": 3000000,
+        "iq_bytes": 12000000,
+        "sealed_before_download": true,
+        "consecutive_hardware_counters": true,
+        "no_observed_overrun": true,
+        "rx_restored": true,
+        "source_capture_sha256": "5710ea917b9dceec9e775cf9f2c18bb013f3a64febddb6a99881187310975a6b",
+        "iq_sha256": [
+          "016ab2c42179e565c434a913e6f3e61b97c1c33353c5f762e1fba50d24988bf7",
+          "21e5aab938d5ea273c629600d22adc1260073752d7cf2ca6c0033f247728ca69"
+        ],
+        "first_sample_sequence": 3250983802,
+        "end_sample_sequence": 3253983802,
+        "adc_bits": 12,
+        "clipped_components": 0,
+        "clipped_samples": 0,
+        "unclipped": true,
+        "per_frame_statistics": [
+          {
+            "adc_bits": 12,
+            "adc_minimum": -2048,
+            "adc_maximum": 2047,
+            "complex_samples": 1500000,
+            "components": 3000000,
+            "minimum_component": -67,
+            "maximum_component": 64,
+            "peak_abs_component": 67,
+            "peak_fraction_full_scale": 0.03271484375,
+            "clipped_components": 0,
+            "clipped_complex_samples": 0,
+            "clipping_fraction": 0.0,
+            "energy_sum": 2143252691,
+            "mean_component_power": 714.4175636666666,
+            "power_dbfs": -37.68707781641778
+          },
+          {
+            "adc_bits": 12,
+            "adc_minimum": -2048,
+            "adc_maximum": 2047,
+            "complex_samples": 1500000,
+            "components": 3000000,
+            "minimum_component": -65,
+            "maximum_component": 64,
+            "peak_abs_component": 65,
+            "peak_fraction_full_scale": 0.03173828125,
+            "clipped_components": 0,
+            "clipped_complex_samples": 0,
+            "clipping_fraction": 0.0,
+            "energy_sum": 2144994809,
+            "mean_component_power": 714.9982696666667,
+            "power_dbfs": -37.6835491382067
+          }
+        ]
+      },
+      "metric": {
+        "rx_power_dbfs": -34.91476981574949,
+        "snr_db": 54.62729046985932,
+        "noise_bandwidth_hz": 10000,
+        "measured_tone_hz": 500000.0,
+        "expected_tone_hz": 499999.0,
+        "clipped_samples": 0,
+        "iq_sha256": "f56c31314aa9ee55dbdd67c0be8144287e48a897440282014bf1df5660b9a5d1",
+        "normalization": "complex tone power / 2048^2; Hann PSD, noise median / ln(2)"
+      }
+    },
+    "60m-slow-agc": {
+      "verification": {
+        "schema": "spf.fixed-highrate-verification/v1",
+        "verified": true,
+        "uri": "ip:192.168.1.15",
+        "serial": "104000b29905000e17000800065934759d",
+        "requested_if_hz": 1342343750,
+        "fixed_if_qualification": true,
+        "actual_if_hz": 1342343748,
+        "sample_rate_hz": 60000000,
+        "rf_bandwidth_hz": 56000000,
+        "gain_mode": "slow_attack",
+        "frames": 2,
+        "samples_per_rx": 3000000,
+        "iq_bytes": 12000000,
+        "sealed_before_download": true,
+        "consecutive_hardware_counters": true,
+        "no_observed_overrun": true,
+        "rx_restored": true,
+        "source_capture_sha256": "57a760004bf77b6d6d7f894276af431e029420d29fd23523909fd85f627717be",
+        "iq_sha256": [
+          "dd81d9b063c1cb9854e9547019cde22b974358d01cdd3eda83e39fcc213f559e",
+          "8d360f0478d8747b25ea2455f7fbf72c41c247a3132e91dcf6523a1f128df01e"
+        ],
+        "first_sample_sequence": 3412894562,
+        "end_sample_sequence": 3415894562,
+        "adc_bits": 12,
+        "clipped_components": 0,
+        "clipped_samples": 0,
+        "unclipped": true,
+        "per_frame_statistics": [
+          {
+            "adc_bits": 12,
+            "adc_minimum": -2048,
+            "adc_maximum": 2047,
+            "complex_samples": 1500000,
+            "components": 3000000,
+            "minimum_component": -817,
+            "maximum_component": 814,
+            "peak_abs_component": 817,
+            "peak_fraction_full_scale": 0.39892578125,
+            "clipped_components": 0,
+            "clipped_complex_samples": 0,
+            "clipping_fraction": 0.0,
+            "energy_sum": 609643493715,
+            "mean_component_power": 203214.497905,
+            "power_dbfs": -13.147052160767325
+          },
+          {
+            "adc_bits": 12,
+            "adc_minimum": -2048,
+            "adc_maximum": 2047,
+            "complex_samples": 1500000,
+            "components": 3000000,
+            "minimum_component": -828,
+            "maximum_component": 813,
+            "peak_abs_component": 828,
+            "peak_fraction_full_scale": 0.404296875,
+            "clipped_components": 0,
+            "clipped_complex_samples": 0,
+            "clipping_fraction": 0.0,
+            "energy_sum": 609719646341,
+            "mean_component_power": 203239.88211366668,
+            "power_dbfs": -13.146509702754436
+          }
+        ]
+      },
+      "metric": {
+        "rx_power_dbfs": -10.175312067976582,
+        "snr_db": 58.2428764321262,
+        "noise_bandwidth_hz": 10000,
+        "measured_tone_hz": 500000.0,
+        "expected_tone_hz": 499999.0,
+        "clipped_samples": 0,
+        "iq_sha256": "76edbf362bfa1a2f958542c856a6f2808b62340a37890051b448c926cb775813",
+        "normalization": "complex tone power / 2048^2; Hann PSD, noise median / ln(2)"
+      }
+    }
+  },
+  "error": null,
+  "passed": true,
+  "wall_seconds": 9.549087811261415,
+  "artifact": {
+    "changed_rootfs_files": {
+      "opt/VERSIONS": {
+        "after": "6d5f8162e976dc029e7dc09cdf18ce6f61f223955e4a9d945a3b85f8937aa404",
+        "before": "50f0abb83d2ab66240301a9afed6c3b559d228cd06a9db85779db66e0cc5f9c0"
+      },
+      "usr/lib/libiio.so.0.25": {
+        "after": "32c6c9cb75d2154cf7d017ced006c11b60a9d1e51043279c114ce05489dd60cf",
+        "before": "7cd4d9371569174eba447ef67f5572fe62c0dfc37ff125b90b0dfc840ab9e766"
+      },
+      "usr/sbin/iiod": {
+        "after": "4fb57d7f7c80e741db446b62203f183c3289d3dc21cb8aa0293195932e06cbe9",
+        "before": "ec15cff53ff9d04a663d58cec4c0234230d584a5b5a910de7cd0325e91fd3bf6"
+      }
+    },
+    "components": {
+      "/images/fdt@1": {
+        "after": "d38b867030d06257c23f0a9c1e5c7d618d60910e799c978fe2c4399aa5d66c8a",
+        "before": "1bd2357dbb7e871a13824dedb6761d74c871083dbfc97c9c36c22bda929dcea8",
+        "embedded_hashes": 0
+      },
+      "/images/fdt@2": {
+        "after": "76c82f317b62a93307b391fba073a83b480b6ad8d22db722e8a88df50c91b377",
+        "before": "b1ab5370a427f642039ce2061ff38c341a6a78f9e8f0a8b7e59757b143ada640",
+        "embedded_hashes": 0
+      },
+      "/images/fdt@3": {
+        "after": "3c2ca66fc6294023018a1857a849f2377d350de5e8500499afe661d9951cd930",
+        "before": "45055fd15fc200881464a91fbcd8deb3d0756a4e368a8be27cf67d6e5c863646",
+        "embedded_hashes": 0
+      },
+      "/images/fpga@1": {
+        "after": "c1501a486d1289558db587cbd545c1b99eaf3cadbc9f865a8bf979f84b007956",
+        "before": "c1501a486d1289558db587cbd545c1b99eaf3cadbc9f865a8bf979f84b007956",
+        "embedded_hashes": 1
+      },
+      "/images/linux_kernel@1": {
+        "after": "d4704bf2e99f60c88dc40cdbd743662052cdb88704f0cdfb6e00267b483c033c",
+        "before": "d4704bf2e99f60c88dc40cdbd743662052cdb88704f0cdfb6e00267b483c033c",
+        "embedded_hashes": 1
+      },
+      "/images/ramdisk@1": {
+        "after": "99ad3d3626d1f0158a674369fb802109a0041aa15a340749dba438fb28b9307d",
+        "before": "93c7ac3f4508cdcefa1af0617867ac503c24db5e1584f3134d1a3cbf30bacb9a",
+        "embedded_hashes": 1
+      }
+    },
+    "dfu_bytes": 12817351,
+    "dfu_sha256": "26e2b00587d982ba4e31c7b75b312126e32c1079d5ac54fbfadd0023533a3bd5",
+    "elf_dependencies": {
+      "iiod": "Dynamic section at offset 0x2ec10 contains 31 entries:\n  Tag        Type                         Name/Value\n 0x00000001 (NEEDED)                     Shared library: [libiio.so.0]\n 0x00000001 (NEEDED)                     Shared library: [libpthread.so.0]\n 0x00000001 (NEEDED)                     Shared library: [libaio.so.1]\n 0x00000001 (NEEDED)                     Shared library: [libc.so.6]\n 0x00000001 (NEEDED)                     Shared library: [ld-linux-armhf.so.3]\n 0x0000000c (INIT)                       0x2668\n 0x0000000d (FINI)                       0x26934\n 0x00000019 (INIT_ARRAY)                 0x3ead0\n 0x0000001b (INIT_ARRAYSZ)               4 (bytes)\n 0x0000001a (FINI_ARRAY)                 0x3ead4\n 0x0000001c (FINI_ARRAYSZ)               4 (bytes)\n 0x00000004 (HASH)                       0x1b4\n 0x00000005 (STRTAB)                     0x11ec\n 0x00000006 (SYMTAB)                     0x69c\n 0x0000000a (STRSZ)                      2937 (bytes)\n 0x0000000b (SYMENT)                     16 (bytes)\n 0x00000015 (DEBUG)                      0x0\n 0x00000003 (PLTGOT)                     0x3ed30\n 0x00000002 (PLTRELSZ)                   1280 (bytes)\n 0x00000014 (PLTREL)                     REL\n 0x00000017 (JMPREL)                     0x2168\n 0x00000011 (REL)                        0x1fb0\n 0x00000012 (RELSZ)                      440 (bytes)\n 0x00000013 (RELENT)                     8 (bytes)\n 0x00000018 (BIND_NOW)                   \n 0x6ffffffb (FLAGS_1)                    Flags: NOW PIE\n 0x6ffffffe (VERNEED)                    0x1ed0\n 0x6fffffff (VERNEEDNUM)                 4\n 0x6ffffff0 (VERSYM)                     0x1d66\n 0x6ffffffa (RELCOUNT)                   44\n 0x00000000 (NULL)                       0x0",
+      "libiio": "Dynamic section at offset 0x19bbc contains 34 entries:\n  Tag        Type                         Name/Value\n 0x00000001 (NEEDED)                     Shared library: [libusb-1.0.so.0]\n 0x00000001 (NEEDED)                     Shared library: [librt.so.1]\n 0x00000001 (NEEDED)                     Shared library: [libxml2.so.2]\n 0x00000001 (NEEDED)                     Shared library: [libpthread.so.0]\n 0x00000001 (NEEDED)                     Shared library: [libz.so.1]\n 0x00000001 (NEEDED)                     Shared library: [libm.so.6]\n 0x00000001 (NEEDED)                     Shared library: [libc.so.6]\n 0x00000001 (NEEDED)                     Shared library: [ld-linux-armhf.so.3]\n 0x0000000e (SONAME)                     Library soname: [libiio.so.0]\n 0x0000000c (INIT)                       0x4210\n 0x0000000d (FINI)                       0x17a20\n 0x00000019 (INIT_ARRAY)                 0x297e4\n 0x0000001b (INIT_ARRAYSZ)               8 (bytes)\n 0x0000001a (FINI_ARRAY)                 0x297ec\n 0x0000001c (FINI_ARRAYSZ)               4 (bytes)\n 0x00000004 (HASH)                       0x138\n 0x00000005 (STRTAB)                     0x1c40\n 0x00000006 (SYMTAB)                     0x9f0\n 0x0000000a (STRSZ)                      5917 (bytes)\n 0x0000000b (SYMENT)                     16 (bytes)\n 0x00000003 (PLTGOT)                     0x29cec\n 0x00000002 (PLTRELSZ)                   1456 (bytes)\n 0x00000014 (PLTREL)                     REL\n 0x00000017 (JMPREL)                     0x3c60\n 0x00000011 (REL)                        0x3668\n 0x00000012 (RELSZ)                      1528 (bytes)\n 0x00000013 (RELENT)                     8 (bytes)\n 0x00000018 (BIND_NOW)                   \n 0x6ffffffb (FLAGS_1)                    Flags: NOW\n 0x6ffffffe (VERNEED)                    0x35a8\n 0x6fffffff (VERNEEDNUM)                 5\n 0x6ffffff0 (VERSYM)                     0x335e\n 0x6ffffffa (RELCOUNT)                   185\n 0x00000000 (NULL)                       0x0"
+    },
+    "files": {
+      "plutoplus-spf-wideband-fixed-v065-1r1t-pluto.dfu": {
+        "bytes": 12817351,
+        "sha256": "26e2b00587d982ba4e31c7b75b312126e32c1079d5ac54fbfadd0023533a3bd5"
+      },
+      "plutoplus-spf-wideband-fixed-v065-1r1t-pluto.frm": {
+        "bytes": 12817368,
+        "sha256": "09edf524cc5a2f2985703b4a52478640fc339a703b18b9cb7c09a5b680b03d79"
+      },
+      "plutoplus-spf-wideband-fixed-v065-1r1t-pluto.itb": {
+        "bytes": 12817335,
+        "sha256": "9e76e90de7ef50c07663677f438334dea8dd554088e31d435c2b8eeed991c13b"
+      }
+    },
+    "firmware": "v0.65-plutoplus-spf-wideband-fixed",
+    "firmware_source": "24622edbf9a3eaad0b74f83dbf155b07c322f7f0",
+    "fit_bytes": 12817335,
+    "fit_configuration_and_other_properties_preserved": true,
+    "fit_sha256": "9e76e90de7ef50c07663677f438334dea8dd554088e31d435c2b8eeed991c13b",
+    "hardware_qualified": false,
+    "iiod_sha256": "4fb57d7f7c80e741db446b62203f183c3289d3dc21cb8aa0293195932e06cbe9",
+    "inherited_source_manifest": "position-scan-v064-source.yaml",
+    "inherited_source_manifest_sha256": "b249a0ae5af9bd6b506c6af79ba3628ddc52967fb4de16684385c6463124c7ef",
+    "installed_userspace": {
+      "usr/lib/libiio.so.0.25": "32c6c9cb75d2154cf7d017ced006c11b60a9d1e51043279c114ce05489dd60cf",
+      "usr/sbin/iiod": "4fb57d7f7c80e741db446b62203f183c3289d3dc21cb8aa0293195932e06cbe9"
+    },
+    "kernel_and_fpga_preserved": true,
+    "kernel_config_sha256": "0914b218b81723de1558b667ebacae09566ee2df36626868eceb0f38d8ea05e0",
+    "kernel_sha256": "d4704bf2e99f60c88dc40cdbd743662052cdb88704f0cdfb6e00267b483c033c",
+    "kernel_source": "5bc91a9be7dd19b8528506a025fc6a89c0273420",
+    "libiio_sha256": "32c6c9cb75d2154cf7d017ced006c11b60a9d1e51043279c114ce05489dd60cf",
+    "libiio_source": "927947d80ba19a145b7e4e9d4c54bb7e3d4a56ca",
+    "packaging": "version-topology-userspace-replacement-over-v064",
+    "parent_dfu_sha256": "b9aeeb8f4e6e8e88c3b88b8af5d69fd1e7e0ed7b5fb5bb31a22b65eea9e31ddc",
+    "parent_fit_sha256": "0529df3dfba4d477f6b9fb23cf73bd658084593f9c3de48080e677f77a9d0980",
+    "qualification": {
+      "48_mhz_usable_bandwidth": false,
+      "50_msps": false,
+      "60_msps": false
+    },
+    "ram_only": false,
+    "requires_runtime_topology_attestation": true,
+    "rootfs_inventory_metadata_and_unapproved_files_preserved": true,
+    "schema": "plutosdr-fw.wideband-fixed-artifact/v1",
+    "topology": {
+      "dds": "adi,axi-ad9364-dds-6.00.a",
+      "iio_rx_scan_channels": [
+        "voltage0",
+        "voltage1"
+      ],
+      "phy": "adi,ad9361",
+      "physical_rx": 1,
+      "physical_tx": 2,
+      "recovery": "reflash the SHA-pinned v0.64 2R2T parent image",
+      "rx_logical_channel": 0,
+      "target_serial": "104000b29905000e17000800065934759d"
+    },
+    "uboot_environment_write_requested": false,
+    "uboot_environment_write_scope": "no topology-setting changes; persistent updater changes fit_size only",
+    "userspace_override_source": "927947d80ba19a145b7e4e9d4c54bb7e3d4a56ca",
+    "variant": "1r1t"
+  },
+  "persistent_boot": {
+    "serial": "104000b29905000e17000800065934759d",
+    "firmware": "v0.65-plutoplus-spf-wideband-fixed",
+    "persistent_qspi_fit_verified": true,
+    "fit_sha256": "9e76e90de7ef50c07663677f438334dea8dd554088e31d435c2b8eeed991c13b",
+    "boot_and_nvm_partitions_unchanged": true,
+    "only_environment_fit_size_changed": true,
+    "physical_1r1t": true,
+    "physical_rx": 1,
+    "physical_tx": 2,
+    "usb_and_lan_attest_same_runtime": true,
+    "automation": {
+      "leo-v052-adaptive.timer": {
+        "LoadState": "loaded",
+        "ActiveState": "inactive"
+      },
+      "leo-v052-adaptive.service": {
+        "LoadState": "loaded",
+        "ActiveState": "inactive",
+        "MainPID": "0"
+      },
+      "leo-satellite-id-capture.timer": {
+        "LoadState": "loaded",
+        "ActiveState": "inactive"
+      },
+      "leo-satellite-id-capture.service": {
+        "LoadState": "loaded",
+        "ActiveState": "inactive",
+        "MainPID": "0"
+      },
+      "leo-xyz-fast-capture.timer": {
+        "LoadState": "loaded",
+        "ActiveState": "inactive"
+      },
+      "leo-xyz-fast-capture.service": {
+        "LoadState": "loaded",
+        "ActiveState": "inactive",
+        "MainPID": "0"
+      },
+      "leo-qualification.timer": {
+        "LoadState": "loaded",
+        "ActiveState": "inactive"
+      },
+      "leo-qualification.service": {
+        "LoadState": "loaded",
+        "ActiveState": "inactive",
+        "MainPID": "0"
+      },
+      "leo-release-qualification.timer": {
+        "LoadState": "loaded",
+        "ActiveState": "inactive"
+      },
+      "leo-release-qualification.service": {
+        "LoadState": "loaded",
+        "ActiveState": "inactive",
+        "MainPID": "0"
+      }
+    }
+  },
+  "protected_state": {
+    "decoded_key_count": 61,
+    "changed_keys": [
+      "fit_size"
+    ],
+    "fit_size_before": "C3905F",
+    "fit_size_after": "C393B7",
+    "only_expected_fit_size_change": true,
+    "mtd0_unchanged": true,
+    "mtd2_unchanged": true,
+    "no_topology_environment_change": true
+  },
+  "final_runtime": {
+    "serial": "104000b29905000e17000800065934759d",
+    "firmware": "v0.65-plutoplus-spf-wideband-fixed",
+    "physical_1r1t": true,
+    "adc_scan_channels": [
+      "voltage0",
+      "voltage1"
+    ],
+    "rx_standby": {
+      "rfic_rate": "30720000",
+      "fpga_rate": "30720000",
+      "frequency": "2400000000",
+      "bandwidth": "18000000",
+      "gain_mode": "slow_attack",
+      "gain": 71.0,
+      "fir": "0",
+      "kernel_buffers": 4,
+      "scan_enabled": [
+        false,
+        false
+      ]
+    },
+    "dds": {
+      "TX1_I_F1": {
+        "scale": "0.000000",
+        "raw": "0"
+      },
+      "TX1_I_F2": {
+        "scale": "0.000000",
+        "raw": "0"
+      },
+      "TX1_Q_F1": {
+        "scale": "0.000000",
+        "raw": "0"
+      },
+      "TX1_Q_F2": {
+        "scale": "0.000000",
+        "raw": "0"
+      }
+    },
+    "dds_muted": true,
+    "automation": {
+      "leo-v052-adaptive.timer": {
+        "LoadState": "loaded",
+        "ActiveState": "inactive"
+      },
+      "leo-v052-adaptive.service": {
+        "LoadState": "loaded",
+        "ActiveState": "inactive",
+        "MainPID": "0"
+      },
+      "leo-satellite-id-capture.timer": {
+        "LoadState": "loaded",
+        "ActiveState": "inactive"
+      },
+      "leo-satellite-id-capture.service": {
+        "LoadState": "loaded",
+        "ActiveState": "inactive",
+        "MainPID": "0"
+      },
+      "leo-xyz-fast-capture.timer": {
+        "LoadState": "loaded",
+        "ActiveState": "inactive"
+      },
+      "leo-xyz-fast-capture.service": {
+        "LoadState": "loaded",
+        "ActiveState": "inactive",
+        "MainPID": "0"
+      },
+      "leo-qualification.timer": {
+        "LoadState": "loaded",
+        "ActiveState": "inactive"
+      },
+      "leo-qualification.service": {
+        "LoadState": "loaded",
+        "ActiveState": "inactive",
+        "MainPID": "0"
+      },
+      "leo-release-qualification.timer": {
+        "LoadState": "loaded",
+        "ActiveState": "inactive"
+      },
+      "leo-release-qualification.service": {
+        "LoadState": "loaded",
+        "ActiveState": "inactive",
+        "MainPID": "0"
+      }
+    },
+    "boot_id": "3f983ff5-7858-44eb-bab7-632e96709c19",
+    "buffers_allocated_by_inspection": false
+  },
+  "rf_budget": {
+    "schema": "plutosdr-fw.v065-bench-budget/v1",
+    "host": "192.168.1.15",
+    "serial": "104000b29905000e17000800065934759d",
+    "maximum_seconds": 1800,
+    "initialized_utc": "2026-11-29T02:52:44.189498+00:00",
+    "host_boot_id": "192fd5d5-cd92-4abd-b6d4-1ebae795ef83",
+    "first_capture_monotonic_ns": 6601995371586395,
+    "reserved_rf_seconds": 0.3,
+    "attempts": [
+      {
+        "started_utc": "2026-11-29T02:52:44.251345+00:00",
+        "started_monotonic_ns": 6601995371586395,
+        "nominal_seconds": 0.05,
+        "outcome": "complete",
+        "ended_utc": "2026-11-29T02:52:45.526003+00:00",
+        "ended_monotonic_ns": 6601996646313929
+      },
+      {
+        "started_utc": "2026-11-29T02:52:45.582299+00:00",
+        "started_monotonic_ns": 6601996702547184,
+        "nominal_seconds": 0.075,
+        "outcome": "complete",
+        "ended_utc": "2026-11-29T02:52:46.519346+00:00",
+        "ended_monotonic_ns": 6601997639659432
+      },
+      {
+        "started_utc": "2026-11-29T02:52:47.309814+00:00",
+        "started_monotonic_ns": 6601998430066809,
+        "nominal_seconds": 0.05,
+        "outcome": "complete",
+        "ended_utc": "2026-11-29T02:52:48.829400+00:00",
+        "ended_monotonic_ns": 6601999949706454
+      },
+      {
+        "started_utc": "2026-11-29T02:52:49.942574+00:00",
+        "started_monotonic_ns": 6602001062832064,
+        "nominal_seconds": 0.075,
+        "outcome": "complete",
+        "ended_utc": "2026-11-29T02:52:50.879609+00:00",
+        "ended_monotonic_ns": 6602001999925945
+      },
+      {
+        "started_utc": "2026-11-29T02:52:51.814415+00:00",
+        "started_monotonic_ns": 6602002934669855,
+        "nominal_seconds": 0.05,
+        "outcome": "complete",
+        "ended_utc": "2026-11-29T02:52:53.397734+00:00",
+        "ended_monotonic_ns": 6602004518039273
+      }
+    ],
+    "automation": {
+      "leo-v052-adaptive.timer": {
+        "LoadState": "loaded",
+        "ActiveState": "inactive"
+      },
+      "leo-v052-adaptive.service": {
+        "LoadState": "loaded",
+        "ActiveState": "inactive",
+        "MainPID": "0"
+      },
+      "leo-satellite-id-capture.timer": {
+        "LoadState": "loaded",
+        "ActiveState": "inactive"
+      },
+      "leo-satellite-id-capture.service": {
+        "LoadState": "loaded",
+        "ActiveState": "inactive",
+        "MainPID": "0"
+      },
+      "leo-xyz-fast-capture.timer": {
+        "LoadState": "loaded",
+        "ActiveState": "inactive"
+      },
+      "leo-xyz-fast-capture.service": {
+        "LoadState": "loaded",
+        "ActiveState": "inactive",
+        "MainPID": "0"
+      },
+      "leo-qualification.timer": {
+        "LoadState": "loaded",
+        "ActiveState": "inactive"
+      },
+      "leo-qualification.service": {
+        "LoadState": "loaded",
+        "ActiveState": "inactive",
+        "MainPID": "0"
+      },
+      "leo-release-qualification.timer": {
+        "LoadState": "loaded",
+        "ActiveState": "inactive"
+      },
+      "leo-release-qualification.service": {
+        "LoadState": "loaded",
+        "ActiveState": "inactive",
+        "MainPID": "0"
+      }
+    },
+    "closed_utc": "2026-11-29T02:52:53.741076+00:00"
+  },
+  "postflash_verified_gain_modes": [
+    "manual",
+    "slow_attack"
+  ],
+  "highest_tested_rate_hz": 60000000,
+  "unconditional_bandwidth_qualification": false,
+  "live_starlink_xyz_decoded": false,
+  "rooftop_radio_touched": false,
+  "scope": "Exact QSPI boot and finite 60 MS/s physical RX0 DDR captures on development .15; separate counter witnesses and cabled CW in both gain modes.",
+  "bandwidth": {
+    "source": "Prior RAM campaign on identical FIT/DFU bytes; postflash CW did not repeat the full edge sweep",
+    "relative_minus_3db_width_hz": 49681316.0396,
+    "goal_hz": 48000000,
+    "goal_result": "conditional_pass",
+    "calibrated_rx_response": false,
+    "assumption": "stable central RX response as reference LO changes"
+  },
+  "offline_checks": {
+    "python_tests_passed": 64,
+    "native_test_executables_passed": 27
+  },
+  "local_timezone": "America/Los_Angeles",
+  "date_local": "2026-11-28",
+  "first_capture_local": "2026-11-28T18:52:44.251345-08:00",
+  "limitations": [
+    "The witness third frame has no successor; only the two-frame payload end is bracketed.",
+    "DMA latch observations are not cumulative overflow history.",
+    "No physical power-cycle, live XYZ decode, externally calibrated passband, high-rate hopping or sustained Ethernet qualification."
+  ],
+  "evidence_root": "/srv/bulk/leo/wideband-fixed-v065-persistent/evidence/postflash",
+  "evidence": {
+    "50m-manual/capture.json": {
+      "sha256": "6b47119427ee568a6a6938106f70bdee05e92e0391c473449847f97453c283a4",
+      "bytes": 4333
+    },
+    "50m-manual/frame-0000.ci16": {
+      "sha256": "e580a78528eff60da4e21ca15ad55c1f752e4a1255dc2d3f0b61c2a309084e93",
+      "bytes": 5000000
+    },
+    "50m-manual/frame-0000.metadata.bin": {
+      "sha256": "c3d36d71ad3674c4b9a8c4980dd86c68206e12cff5ca9ec76a22cc1a2c9f596d",
+      "bytes": 80
+    },
+    "50m-manual/frame-0001.ci16": {
+      "sha256": "ccdc721d0001d029962951f161e629976402a9a7ec97c5aceb82a0c93adc398a",
+      "bytes": 5000000
+    },
+    "50m-manual/frame-0001.metadata.bin": {
+      "sha256": "ff936aaea2bd2d3345ba21bcad00baff8a6e38700c32d1fd55ef62f10d766a15",
+      "bytes": 80
+    },
+    "50m-manual/verified.json": {
+      "sha256": "91294bcb753555a29cf78fada20191dac83f5a97ec3ea868c7bc010d913df1e8",
+      "bytes": 2005
+    },
+    "bench-budget.json": {
+      "sha256": "bed0df45065184472812f0c4cde2c3fadcfb3970b422090b965e60bf4ad99c6d",
+      "bytes": 3001
+    },
+    "capture-results.json": {
+      "sha256": "b2c85977332400263689b9edc274af9418b461b71f6c2a4e1c584e64f47b8ccf",
+      "bytes": 16384
+    },
+    "environment-change-verification.json": {
+      "sha256": "fb827fb6826cf9cc8d1fa3bcad17c85853b4d644b54fd7b094042e8043afa4b9",
+      "bytes": 266
+    },
+    "final-flash-readback.json": {
+      "sha256": "4467e694ede7d6b65e20f0ef295a5a76651d41791a1163514e003052331ca2a0",
+      "bytes": 978
+    },
+    "final-runtime-readback.json": {
+      "sha256": "b6b686231dafdf6230b96b3795e90948e567fd27138d1b02de22ac47c7ab3e40",
+      "bytes": 2073
+    },
+    "flash/after.json": {
+      "sha256": "4467e694ede7d6b65e20f0ef295a5a76651d41791a1163514e003052331ca2a0",
+      "bytes": 978
+    },
+    "flash/attestation.json": {
+      "sha256": "03b194fda2398a45278e7b8f4fdbdf9ffe1ed73f385791bec0662676a14a29ea",
+      "bytes": 1615
+    },
+    "flash/before.json": {
+      "sha256": "7a805f5905e04915eea42ec8a5c16d5cc887e41e1586618067a3879ada4f29c2",
+      "bytes": 971
+    },
+    "flash/candidate-binding.json": {
+      "sha256": "1356334fa593ec53363126cd6a1d9dab4bd5ad5f29848c9d56121142745f3674",
+      "bytes": 8869
+    },
+    "flash/plan.json": {
+      "sha256": "cbafa7d7576ba6444767c286af7838e9418c9e8c7e590d278f7f02e8a204314d",
+      "bytes": 3130
+    },
+    "flash/result.json": {
+      "sha256": "952a2cf5e1f9158224d13b0cda699e89b3fd94d9fa05f3a42df5efffd940097b",
+      "bytes": 1037
+    },
+    "flash/usb-after.json": {
+      "sha256": "4467e694ede7d6b65e20f0ef295a5a76651d41791a1163514e003052331ca2a0",
+      "bytes": 978
+    },
+    "flash/usb-before.json": {
+      "sha256": "7a805f5905e04915eea42ec8a5c16d5cc887e41e1586618067a3879ada4f29c2",
+      "bytes": 971
+    },
+    "postflash-capture.py": {
+      "sha256": "8f2e81ab5e8ffd34200f88aa332288671641adda0d6ad1c3bad9bf2c56e43648",
+      "bytes": 4853
+    },
+    "runtime-binding.json": {
+      "sha256": "c3e1dee969cea4b1f65d67097b7c9a9e10f8edb99c7c76f8c730b12c587d759c",
+      "bytes": 570
+    },
+    "tone-bursts/60m-manual/capture.json": {
+      "sha256": "5710ea917b9dceec9e775cf9f2c18bb013f3a64febddb6a99881187310975a6b",
+      "bytes": 5744
+    },
+    "tone-bursts/60m-manual/frame-0000.ci16": {
+      "sha256": "016ab2c42179e565c434a913e6f3e61b97c1c33353c5f762e1fba50d24988bf7",
+      "bytes": 6000000
+    },
+    "tone-bursts/60m-manual/frame-0000.metadata.bin": {
+      "sha256": "f1701ae686311f93eeab1ca414963e8e42fdda12bf57b00dd26d7d4db8c4fb33",
+      "bytes": 80
+    },
+    "tone-bursts/60m-manual/frame-0001.ci16": {
+      "sha256": "21e5aab938d5ea273c629600d22adc1260073752d7cf2ca6c0033f247728ca69",
+      "bytes": 6000000
+    },
+    "tone-bursts/60m-manual/frame-0001.metadata.bin": {
+      "sha256": "9df7f30f636766369f61c52390a951e467aeb4c9463125a14fcb1cc1807305d1",
+      "bytes": 80
+    },
+    "tone-bursts/60m-manual/tone-metrics.json": {
+      "sha256": "ed5a1b639278ffaf878e45730a8b6023cc23cd0d359c8af603190852047297db",
+      "bytes": 357
+    },
+    "tone-bursts/60m-manual/verified.json": {
+      "sha256": "9051c91c4a8619e49b5415de570ece069fcc0d37809e007dc22b2e40a1e17f97",
+      "bytes": 2020
+    },
+    "tone-bursts/60m-slow-agc/capture.json": {
+      "sha256": "57a760004bf77b6d6d7f894276af431e029420d29fd23523909fd85f627717be",
+      "bytes": 5759
+    },
+    "tone-bursts/60m-slow-agc/frame-0000.ci16": {
+      "sha256": "dd81d9b063c1cb9854e9547019cde22b974358d01cdd3eda83e39fcc213f559e",
+      "bytes": 6000000
+    },
+    "tone-bursts/60m-slow-agc/frame-0000.metadata.bin": {
+      "sha256": "7a73de80c151c4e74269567a3c77b2569d42b0fb6ec5b6f3db781cb335f010ac",
+      "bytes": 80
+    },
+    "tone-bursts/60m-slow-agc/frame-0001.ci16": {
+      "sha256": "8d360f0478d8747b25ea2455f7fbf72c41c247a3132e91dcf6523a1f128df01e",
+      "bytes": 6000000
+    },
+    "tone-bursts/60m-slow-agc/frame-0001.metadata.bin": {
+      "sha256": "259a7be252ea298a8c9e6f6066d960e18353a36e2343abf7a531ff4579ff0740",
+      "bytes": 80
+    },
+    "tone-bursts/60m-slow-agc/tone-metrics.json": {
+      "sha256": "013225c5cdbace566703faaa431193af8f42174d92d132a8bd89af8a4cf6467c",
+      "bytes": 357
+    },
+    "tone-bursts/60m-slow-agc/verified.json": {
+      "sha256": "743f79661405dc0155090e3c39fef05595342d30b82c4319fde8146cae49d070",
+      "bytes": 2033
+    },
+    "witness/60m-manual/capture.json": {
+      "sha256": "99791b3bce74e04d40c384465e961f74e1d57f4bd358361cd942fc4286b569da",
+      "bytes": 7623
+    },
+    "witness/60m-manual/frame-0000.ci16": {
+      "sha256": "1127ee2f673044dca41e6edfad390df20207aa066eebf8c99ab0e89969e96942",
+      "bytes": 6000000
+    },
+    "witness/60m-manual/frame-0000.metadata.bin": {
+      "sha256": "950a7e0d94cf5703299605a0b6b41723fbf2b4d155c95155875a4afd23a98b42",
+      "bytes": 80
+    },
+    "witness/60m-manual/frame-0001.ci16": {
+      "sha256": "d32605e0d7de79a74ad2aea11febe5f07f42659ca9feb78c0d861ab83418f995",
+      "bytes": 6000000
+    },
+    "witness/60m-manual/frame-0001.metadata.bin": {
+      "sha256": "f93e9dcaae9666f17cfb53cf075e94ab509c57a3e5eac92a95de46605184a417",
+      "bytes": 80
+    },
+    "witness/60m-manual/frame-0002.metadata.bin": {
+      "sha256": "6b6442807a81fdeaf730b3b00f4a8ca7ae70036ffcfda3fec3a9116131a41a3c",
+      "bytes": 80
+    },
+    "witness/60m-manual/verification.json": {
+      "sha256": "1b9ca5059c6c27fe5c77df348ccd919384c070bd695cd7cb175d951a89d6e3ad",
+      "bytes": 3559
+    },
+    "witness/60m-manual/witness.ci16": {
+      "sha256": "efabfefe8a920ebb3f191179a8c4e7c4a9da74db15d3a0f60d924cea5604bb32",
+      "bytes": 6000000
+    },
+    "witness/60m-slow-agc/capture.json": {
+      "sha256": "f263a78735bb964d943aac2a199126614f9b234d29ce5a56aaefa9a2d4f35b02",
+      "bytes": 7639
+    },
+    "witness/60m-slow-agc/frame-0000.ci16": {
+      "sha256": "fc963ac92316520f97eb214aab147c9d11cc9ed65d21789d7905553f9816b0d8",
+      "bytes": 6000000
+    },
+    "witness/60m-slow-agc/frame-0000.metadata.bin": {
+      "sha256": "3816003eef683dd9a7a548b95b412ca695b51d1aa292dd68a0425793058a8e66",
+      "bytes": 80
+    },
+    "witness/60m-slow-agc/frame-0001.ci16": {
+      "sha256": "3490149c54b9ebd5f07898761becf725a3aca9246defd97865c0f64d1b0c4808",
+      "bytes": 6000000
+    },
+    "witness/60m-slow-agc/frame-0001.metadata.bin": {
+      "sha256": "dfbc83f23d0d5afaef4a4c493b68013dd4d55249e064810f0b2eccdc1678703f",
+      "bytes": 80
+    },
+    "witness/60m-slow-agc/frame-0002.metadata.bin": {
+      "sha256": "dbd669eed4dff689996672b5feb0a14e9b030c6002e918d9c5ffc7e6274456c5",
+      "bytes": 80
+    },
+    "witness/60m-slow-agc/verification.json": {
+      "sha256": "ff0119c919447a54863a4ab346b8c454bdbda1a4c4848bd962b80d2c52f0d9fb",
+      "bytes": 3585
+    },
+    "witness/60m-slow-agc/witness.ci16": {
+      "sha256": "cd847f0e19a83345ec08b597b1b9821f8707e2eb28e64eb4665f3144bbabd296",
+      "bytes": 6000000
+    }
+  }
+}

@@ -1,8 +1,8 @@
 """Keep the new scanner route source locked without changing past releases."""
 
-from pathlib import Path
 import re
 import subprocess
+from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 NAME = "position-scan-v064-source.yaml"
@@ -25,9 +25,11 @@ def test_v064_binds_corrected_daemon_and_preserves_unchanged_sources():
     assert current["submodule_buildroot_ref"] == "refs/tags/position-scan-v064-source/buildroot-v2"
     for component in ("buildroot", "linux", "hdl", "hdl-quantulum", "u-boot-xlnx"):
         key = "submodule_" + component.replace("-", "_")
-        staged = subprocess.check_output(["git", "ls-files", "--stage", "--", component],
-                                         cwd=ROOT, text=True).split()
-        assert staged[0] == "160000" and staged[1] == current[key]
+        historical = subprocess.check_output(
+            ["git", "ls-tree", "0f0945bbffb4433d4ac1f09951c7c9f39be5557f", "--", component],
+            cwd=ROOT, text=True,
+        ).split()
+        assert historical[0] == "160000" and historical[2] == current[key]
         assert current[key + "_ref"].startswith("refs/tags/")
     for key in previous:
         if key.startswith(("metadata_", "gadget_", "ip_gadget_", "submodule_hdl", "submodule_u_boot")):
@@ -35,11 +37,10 @@ def test_v064_binds_corrected_daemon_and_preserves_unchanged_sources():
     assert len(current["libiio_0_25_archive_sha256"]) == 64
 
 
-def test_candidate_and_main_require_v064_identity_and_keep_v063_history():
+def test_historical_candidate_requires_v064_identity_and_keeps_v063_history():
     workflow = (ROOT / ".github/workflows/firmware-main.yml").read_text()
-    for branch in (BRANCH, "refs/heads/main"):
-        assert f"github.ref == '{branch}' &&\n          '{NAME}'" in workflow
-    for title, branch in (("position scan candidate", BRANCH), ("final release", "refs/heads/main")):
+    assert f"github.ref == '{BRANCH}' &&\n          '{NAME}'" in workflow
+    for title, branch in (("position scan candidate", BRANCH),):
         gate = re.search(r"- name: Require the exact " + title + r" identity\n(?P<body>.*?)(?=\n      - name:)",
                          workflow, re.DOTALL)
         assert gate is not None
@@ -50,6 +51,6 @@ def test_candidate_and_main_require_v064_identity_and_keep_v063_history():
     assert "continuous-fast-scan-v063-source.yaml:final-release)" in package
     checker = (ROOT / "scripts/check_tandem_release_offline.sh").read_text()
     assert "SOURCE_GRAPH_CHECK_WORKTREE=0 ./scripts/check_source_graph.sh manifests/continuous-fast-scan-v063-source.yaml" in checker
-    assert f"    ./scripts/check_source_graph.sh manifests/{NAME}" in checker
+    assert f"SOURCE_GRAPH_CHECK_WORKTREE=0 ./scripts/check_source_graph.sh manifests/{NAME}" in checker
     ci = (ROOT / ".github/workflows/firmware.yml").read_text()
     assert "python3 -m unittest discover -s scripts/v064 -v" in ci
