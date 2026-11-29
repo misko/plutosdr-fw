@@ -57,6 +57,40 @@ def records():
 
 
 class DeploymentTests(unittest.TestCase):
+    def test_reopened_native_records_must_still_be_the_expected_rate_mode_and_payload(
+        self,
+    ):
+        common = {
+            "verified": True,
+            "serial": ram.SERIAL,
+            "sample_rate_hz": 60_000_000,
+            "rf_bandwidth_hz": 56_000_000,
+            "gain_mode": "manual",
+        }
+        fixed = dict(
+            common, iq_bytes=12_000_000, samples_per_rx=3_000_000, clipped_samples=0
+        )
+        witness = dict(
+            common,
+            payload_iq_bytes=12_000_000,
+            payload_counter_interval_bracketed=True,
+            payload_clipped_samples=0,
+            witness_clipped_samples=0,
+        )
+        deploy.require_capture_records(fixed, witness, "manual")
+        for index, changes in (
+            (0, {"sample_rate_hz": 50_000_000}),
+            (0, {"gain_mode": "slow_attack"}),
+            (0, {"clipped_samples": 1}),
+            (1, {"payload_counter_interval_bracketed": False}),
+            (1, {"witness_clipped_samples": 1}),
+            (1, {"payload_iq_bytes": 10_000_000}),
+        ):
+            records = [fixed, witness]
+            records[index] = dict(records[index], **changes)
+            with self.subTest(changes=changes), self.assertRaises(ValueError):
+                deploy.require_capture_records(*records, "manual")
+
     def test_cli_rejects_other_endpoints_before_any_hardware_import(self):
         for extra in (["--host", "192.168.1.20"], ["--serial", "other"]):
             with (

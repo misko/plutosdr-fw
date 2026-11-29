@@ -241,6 +241,9 @@ def build_variant(parent_fit, variant, replacements=None, libiio_source=None):
         "userspace_override_source": libiio_source,
         "requires_runtime_topology_attestation": True,
         "uboot_environment_write_requested": False,
+        "uboot_environment_write_scope": (
+            "no topology-setting changes; persistent updater changes fit_size only"
+        ),
         "topology": (
             {
                 "physical_rx": 1,

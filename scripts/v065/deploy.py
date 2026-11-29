@@ -159,9 +159,17 @@ def qualified_artifact(directory, qualification_root):
     for path in (ram_dir / "plan.json", ram_dir / "result.json"):
         evidence[str(path)] = pack.sha(path.read_bytes())
     # Reopen native IQ and counters; stored JSON assertions alone do not admit flash.
-    for case in ("60m-manual", "60m-slow-agc"):
-        verify_capture(root / "evidence/captures-r2" / case)
-        verify_witness(root / "evidence/witness-r2" / case)
+    for case, mode in (("60m-manual", "manual"), ("60m-slow-agc", "slow_attack")):
+        fixed_dir = root / "evidence/captures-r2" / case
+        witness_dir = root / "evidence/witness-r2" / case
+        fixed = verify_capture(fixed_dir)
+        witness = verify_witness(witness_dir)
+        require(
+            fixed == json.loads((fixed_dir / "verified.json").read_text())
+            and witness == json.loads((witness_dir / "verification.json").read_text()),
+            "reopened RAM IQ differs from hash-checked qualification record",
+        )
+        require_capture_records(fixed, witness, mode)
     return (
         binding,
         image,
@@ -169,6 +177,28 @@ def qualified_artifact(directory, qualification_root):
             "scope": "exact-payload 60 MS/s finite RX0 DDR RAM qualification",
             "evidence_sha256": evidence,
         },
+    )
+
+
+def require_capture_records(fixed, witness, mode):
+    for record in (fixed, witness):
+        require(
+            record.get("verified") is True
+            and record.get("serial") == ram.SERIAL
+            and record.get("sample_rate_hz") == 60_000_000
+            and record.get("rf_bandwidth_hz") == 56_000_000
+            and record.get("gain_mode") == mode,
+            "reopened RAM rate/gain case changed",
+        )
+    require(
+        fixed.get("iq_bytes") == 12_000_000
+        and fixed.get("samples_per_rx") == 3_000_000
+        and fixed.get("clipped_samples") == 0
+        and witness.get("payload_iq_bytes") == 12_000_000
+        and witness.get("payload_counter_interval_bracketed") is True
+        and witness.get("payload_clipped_samples") == 0
+        and witness.get("witness_clipped_samples") == 0,
+        "reopened RAM payload, counter proof or clipping failed",
     )
 
 
@@ -300,6 +330,20 @@ def main(argv=None):
         env_before = environment(transport)
         ram.save(args.evidence / "before.json", before)
         ram.save(args.evidence / "environment-before.json", env_before)
+        enrollment, source_usb = ram.enroll_usb(
+            ppu,
+            profile,
+            password,
+            args.evidence / "source-usb.known_hosts",
+            firmware=pack.PARENT_VERSION,
+            single=False,
+        )
+        ram.save(args.evidence / "source-usb-enrollment.json", enrollment)
+        usb_before = ram.snapshot(
+            source_usb, firmware=pack.PARENT_VERSION, single=False
+        )
+        require(usb_before == before, "source USB/LAN runtime state differs")
+        ram.save(args.evidence / "usb-before.json", usb_before)
         ram.save(args.evidence / "qualification-binding.json", qualification)
         ram.save(args.evidence / "candidate-binding.json", binding)
         plan, frm = ppu.prepare_lan_flash_plan(
