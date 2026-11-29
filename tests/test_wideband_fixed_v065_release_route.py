@@ -191,3 +191,25 @@ def test_ci_keeps_historical_checks_and_protects_new_source_manifest():
         protected_inventory = text.split("case ", 1)[1] if path.endswith("package_main_firmware.sh") else text.split('case "$manifest_name" in', 1)[1]
         assert NAME in protected_inventory.split("esac", 1)[0]
         assert "protected manifest differs from its committed HEAD blob" in text
+
+
+def test_native_ci_tests_current_counter_provider_and_preserves_legacy_suites():
+    current = manifest(NAME)
+    ci = (ROOT / ".github/workflows/firmware.yml").read_text()
+    job = ci.split("  continuous-scanner-native:", 1)[1]
+    for pin in ("libiio_0_25_source", "metadata_source", "submodule_linux"):
+        assert f"ref: {current[pin]}" in job
+    for step in ("Build and run scanner protocol, scheduling and lifecycle suites", "Check scanner and public command parsing under sanitizers"):
+        body = job.split(f"      - name: {step}\n", 1)[1].split("      - name:", 1)[0]
+        assert '-DIIOD_BUFFER_METADATA_PROVIDER="$PWD/scanner/iiod/spf-buffer-metadata.c"' in body
+        assert "counter-kernel/include/uapi" in body
+        assert "spf_radio_frame_v3.c" in body and "spf_thread_join.c" in body
+        suites = re.search(r"suites=\((.*?)\)", body, re.DOTALL)
+        assert suites is not None
+        for suite in ("test_spf_scan_policy", "test_spf_scan_protocol", "test_spf_scan_session", "test_spf_scan_radio", "test_spf_visit_queue", "test_spf_visit_capacity", "test_spf_position_scan", "test_spf_counter_metadata", "test_spf_ddr_burst_request"):
+            assert suite in suites[1].split()
+        assert 'for suite in "${suites[@]}"' in body
+        assert "test_metadata_drain_server" in body
+        if "sanitizers" in step:
+            assert "-fsanitize=address,undefined" in body
+            assert "-DCMAKE_C_FLAGS_DEBUG='-g -fvisibility=default'" in body

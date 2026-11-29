@@ -158,12 +158,27 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
-      - name: Check out the immutable position scanner source
+      - name: Check out the immutable scanner and counter source
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           repository: misko/libiio
-          ref: 43580988b7cf26141309b02d55dcb68b470e2181
+          ref: 927947d80ba19a145b7e4e9d4c54bb7e3d4a56ca
           path: scanner
+          persist-credentials: false
+      - name: Check out the immutable metadata provider support
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          repository: misko/plutosdr-fw
+          ref: 3294365ff44da26b261be4a2ccb241b7896d23ad
+          path: metadata
+          persist-credentials: false
+      - name: Check out the counter provider kernel UAPI
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          repository: misko/plutosdr-linux
+          ref: 5bc91a9be7dd19b8528506a025fc6a89c0273420
+          path: counter-kernel
+          sparse-checkout: include/uapi/linux
           persist-credentials: false
       - name: Install native scanner test dependencies
         run: |
@@ -177,10 +192,14 @@ jobs:
             -DCMAKE_BUILD_TYPE=RelWithDebInfo \
             -DWITH_IIOD=ON -DWITH_IIOD_USBD=OFF -DWITH_IIOD_SERIAL=OFF \
             -DWITH_TESTS=ON -DWITH_USB_BACKEND=OFF \
-            -DWITH_ZSTD=OFF -DWITH_DOC=OFF -DHAVE_DNS_SD=OFF
+            -DWITH_ZSTD=OFF -DWITH_DOC=OFF -DHAVE_DNS_SD=OFF \
+            -DIIOD_BUFFER_METADATA_PROVIDER="$PWD/scanner/iiod/spf-buffer-metadata.c" \
+            -DIIOD_BUFFER_METADATA_INCLUDE_DIRS="$PWD/metadata;$PWD/counter-kernel/include/uapi" \
+            -DIIOD_BUFFER_METADATA_PROVIDER_EXTRA_SOURCES="$PWD/scanner/iiod/spf-tandem-session.c;$PWD/scanner/iiod/spf-tandem-metadata.c;$PWD/metadata/spf_gain_read.c;$PWD/metadata/spf_gain_sampler.c;$PWD/metadata/spf_rssi_read.c;$PWD/metadata/spf_radio_frame_v3.c;$PWD/metadata/spf_thread_join.c"
           suites=(test_spf_scan_policy test_spf_scan_protocol \
             test_spf_scan_session test_spf_scan_radio \
-            test_spf_visit_queue test_spf_visit_capacity test_spf_position_scan)
+            test_spf_visit_queue test_spf_visit_capacity test_spf_position_scan \
+            test_spf_counter_metadata test_spf_ddr_burst_request)
           cmake --build scanner/build-tests --target "${suites[@]}" -j2
           # These owned executables are not registered with CTest.
           for suite in "${suites[@]}"; do
@@ -191,16 +210,23 @@ jobs:
       - name: Check scanner and public command parsing under sanitizers
         shell: bash
         run: |
+          # ASan's ioctl interceptor needs the GNU --wrap mocks visible across
+          # the test DSO. This changes only native Debug test compilation.
           cmake -S scanner -B scanner/build-sanitize \
             -DCMAKE_BUILD_TYPE=Debug \
             -DCMAKE_C_FLAGS='-fsanitize=address,undefined -fno-omit-frame-pointer' \
+            -DCMAKE_C_FLAGS_DEBUG='-g -fvisibility=default' \
             -DCMAKE_EXE_LINKER_FLAGS='-fsanitize=address,undefined -no-pie' \
             -DWITH_IIOD=ON -DWITH_IIOD_USBD=OFF -DWITH_IIOD_SERIAL=OFF \
             -DWITH_TESTS=ON -DWITH_USB_BACKEND=OFF \
-            -DWITH_ZSTD=OFF -DWITH_DOC=OFF -DHAVE_DNS_SD=OFF
+            -DWITH_ZSTD=OFF -DWITH_DOC=OFF -DHAVE_DNS_SD=OFF \
+            -DIIOD_BUFFER_METADATA_PROVIDER="$PWD/scanner/iiod/spf-buffer-metadata.c" \
+            -DIIOD_BUFFER_METADATA_INCLUDE_DIRS="$PWD/metadata;$PWD/counter-kernel/include/uapi" \
+            -DIIOD_BUFFER_METADATA_PROVIDER_EXTRA_SOURCES="$PWD/scanner/iiod/spf-tandem-session.c;$PWD/scanner/iiod/spf-tandem-metadata.c;$PWD/metadata/spf_gain_read.c;$PWD/metadata/spf_gain_sampler.c;$PWD/metadata/spf_rssi_read.c;$PWD/metadata/spf_radio_frame_v3.c;$PWD/metadata/spf_thread_join.c"
           suites=(test_spf_scan_policy test_spf_scan_protocol \
             test_spf_scan_session test_spf_scan_radio \
-            test_spf_visit_queue test_spf_visit_capacity test_spf_position_scan)
+            test_spf_visit_queue test_spf_visit_capacity test_spf_position_scan \
+            test_spf_counter_metadata test_spf_ddr_burst_request)
           cmake --build scanner/build-sanitize --target "${suites[@]}" test_metadata_drain_server -j2
           export ASAN_OPTIONS=detect_leaks=1:abort_on_error=1
           export UBSAN_OPTIONS=halt_on_error=1

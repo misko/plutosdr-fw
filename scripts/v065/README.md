@@ -14,7 +14,7 @@ The fixed IF is **1,342,343,750 Hz**. The XYZ edges from the currently tested
 this bench work has no actual Starlink feed and does not establish XYZ decoding,
 coordinate association, or rooftop sensitivity.
 
-## Small device change and two image variants
+## Small device change and image variants
 
 The inherited v0.64 kernel and FPGA images are unchanged. The userspace delta at
 libiio commit `927947d80ba19a145b7e4e9d4c54bb7e3d4a56ca`, in the local source
@@ -33,21 +33,26 @@ overflow history. A separate retained third-frame witness brackets the end of
 the two-frame payload with its next hardware start counter. The witness's own
 final boundary has no successor and is not given that stronger claim.
 
-`package.py` creates two artifacts over the SHA-pinned v0.64 image:
+`package.py` creates artifacts over the SHA-pinned v0.64 image. Its default
+`--variant both` retains the original `2r2t` and `1r1t-ram` outputs;
+`--variant 1r1t` explicitly selects the persistent promotion:
 
 | Variant | Physical topology | Intended use |
 | --- | --- | --- |
 | `2r2t` | Inherited dual RX/TX device trees | Default v0.65 artifact; no high-rate 1R1T qualification is implied. |
 | `1r1t-ram` | RX selector 1 = RX0/physical RX1; TX selector 2 = physical TX2 | RAM-only development-radio experiment; logical DDS0 drives physical TX2. |
+| `1r1t` | Identical RX0/TX2 device trees and firmware payload to `1r1t-ram` | Explicit persistent artifact for .15, admitted through the qualified deployment guard; recovery requires a v0.64 reflash. |
 
-In candidate R2, both replace only the approved iiOD/libiio userspace files and
-version metadata.
-The RAM variant additionally changes only the reviewed PHY/DDS topology
+All variants replace only the approved iiOD/libiio userspace files and version
+metadata. The 1R1T variants additionally change only the reviewed PHY/DDS topology
 properties in the three device trees. It keeps the PHY compatible with AD9361
 so the existing counter lease remains available. Packaging verifies the kernel,
 FPGA, unrelated files, FIT configuration, and file metadata are preserved.
 Artifact bindings remain `hardware_qualified: false`; qualification is separate
 evidence, not a flag silently changed in the image.
+The persistent variant uses the distinct `-1r1t-pluto` asset basename and adds
+an FRM container; its FIT and DFU bytes remain identical to the tested RAM
+variant. Generating that container does not establish postflash qualification.
 
 The exact tested candidate R2 is retained under
 `/srv/bulk/leo/wideband-fixed-v065/firmware`. Its artifact JSON binds the
@@ -113,7 +118,7 @@ binding. These are the campaign's local paths; private credentials and SSH
 host pins are supplied separately and must not be included in public evidence.
 
 ```bash
-cd /home/mouse9911/gits/plutosdr-fw-v065
+cd /home/mouse9911/.codex/worktrees/wideband-fixed-v065/firmware
 V065_RUNTIME=/home/mouse9911/.cache/pluto-v064-radio20-runtime
 V065_BUILD=/home/mouse9911/.cache/pluto-v065-build
 V065_EVIDENCE=/home/mouse9911/.cache/pluto-v065-radio15
@@ -307,8 +312,97 @@ remain paused; radio .20 was untouched. The retained candidate and evidence
 are copied under `/srv/bulk/leo/wideband-fixed-v065/{firmware,evidence}`.
 The closeout report and plots are in `reports/v065` and the delivery directory's
 `reports/`; their manifest records source and test identities without changing
-these measured claims. Final offline checks passed **57 Python tests and 27
+these measured claims. Final offline checks passed **64 Python tests and 27
 native test executables**, plus Ruff and whitespace checks.
+
+## Explicit persistent installation on .15
+
+The subsequent authorized installation promotes the exact tested R2 1R1T
+payload on **192.168.1.15 / 104000b29905000e17000800065934759d only**. Radio .20
+is outside this installation and all five automation services and timers remain
+paused. The installation is recorded separately from the completed RAM campaign:
+
+```bash
+V065_RAM_PACKET=/srv/bulk/leo/wideband-fixed-v065
+V065_PERSISTENT_EVIDENCE=/home/mouse9911/.cache/pluto-v065-persistent-radio15
+V065_PERSISTENT_PACKET=/srv/bulk/leo/wideband-fixed-v065-persistent
+```
+
+The existing `"$V065_EVIDENCE/bench-budget.json"` stays closed. Any explicitly
+authorized postflash capture campaign uses its own ledger under
+`V065_PERSISTENT_EVIDENCE`; it does not reopen or extend the RAM campaign.
+The persistent installation and postflash verification are complete on .15.
+Fresh 60 MS/s manual and slow-attack captures passed, with each 12 MB payload
+end bracketed by the retained third-frame counter witness and zero clipping.
+Separate CW captures measured 54.63/58.24 dB SNR in 10 kHz without clipping.
+Five attempts reserved 0.30 seconds of IQ and the driver took 9.55 seconds;
+the new ledger is closed. The radio remains in persistent v0.65 physical
+1R1T, with DDS muted and buffers closed; standby is 30.72 MS/s, 18 MHz
+bandwidth and 2.4 GHz LO. Captures explicitly apply 60 MS/s. Software reboot
+was verified; a physical power cycle was not performed.
+
+The [postflash results](../../reports/v065/persistent-results.md) and
+[machine-readable qualification](../../reports/v065/persistent-qualification.json)
+retain the exact-image QSPI, protected-state and capture proof. Current
+offline checks pass 64 Python tests and 27 native executables. These records
+supplement the closed RAM campaign; the full passband sweep was not repeated
+after flashing, and its conditional calibration and actual-feed limitations
+still apply.
+
+Build a persistent artifact with the same matched ARM binaries used above:
+
+```bash
+python3 scripts/v065/package.py \
+  --parent /srv/bulk/leo/continuous-scan-v064/release/plutoplus-spf-position-scan-v064-pluto.dfu \
+  --output "$V065_BUILD/reproduced-persistent" --variant 1r1t \
+  --iiod "$V065_BUILD/stage/usr/sbin/iiod" \
+  --libiio "$V065_BUILD/stage/usr/lib/libiio.so.0.25" \
+  --libiio-source "$V065_LIBIIO_SRC" \
+  --libiio-source-commit 927947d80ba19a145b7e4e9d4c54bb7e3d4a56ca
+V065_PERSISTENT_IMAGE="$V065_BUILD/reproduced-persistent/1r1t"
+```
+
+`deploy.py` reopens the retained RAM image, qualification receipts, native IQ
+and counter witnesses. It requires the persistent DFU to match the qualified
+RAM DFU exactly, the FRM to wrap that same FIT, and both 60 MS/s gain cases to
+pass. The source must currently be v0.64 paired 2R2T. The guard holds the
+station and per-user radio locks, verifies paused automation, and requires
+fresh serial-bound USB5-1 and LAN snapshots to agree before staging anything.
+Use a fresh evidence directory for every prepared plan or execution; the
+guard refuses rewriting an already reported v0.65 source.
+
+```bash
+: "${RADIO_PASSWORD_FILE:?set the private password-file path}"
+: "${RADIO_KNOWN_HOSTS:?set the current attested private LAN host-pin path}"
+"$V065_PYTHON" scripts/v065/deploy.py \
+  --host 192.168.1.15 --serial 104000b29905000e17000800065934759d \
+  --image-dir "$V065_PERSISTENT_IMAGE" \
+  --qualification-root "$V065_RAM_PACKET" \
+  --evidence "$V065_PERSISTENT_EVIDENCE/flash-reproduction" \
+  --known-hosts "$RADIO_KNOWN_HOSTS" --password-file "$RADIO_PASSWORD_FILE" \
+  --execute
+```
+
+Without `--execute`, this only prepares a plan. The guarded PPU updater backs
+up recovery data, verifies the staged FRM, reads back the exact mtd3 FIT, and
+attests the returned physical 1R1T runtime through both USB and LAN. It mutes
+TX and retains uncertain outcomes for read-only reconciliation; it never
+automatically retries a dispatched updater.
+
+Persistent installation intentionally replaces mtd3. **mtd0 (bootloader) and
+mtd2 (NVM) must remain unchanged.** The sole permitted decoded U-Boot
+environment change is `fit_size`; mtd1's bytes and CRC may therefore change.
+The guard checks the environment again after reboot. Root board models and
+the `mode=2r2t`, `compatible=ad9361`, `attr_name=compatible`, `attr_val=ad9361`
+tuple stay unchanged: this U-Boot mode does not re-add the removed 2RX property.
+There is no request to change topology through the saved environment.
+
+Once installed persistently, reboot returns to v0.65 1R1T. `ram.py --restore`
+does not roll back a persistent installation. Rollback requires a prepared
+guarded v0.65-to-v0.64 reflash using the saved recovery bundle and the
+SHA-pinned parent DFU (`b9aeeb8f4e6e8e88c3b88b8af5d69fd1e7e0ed7b5fb5bb31a22b65eea9e31ddc`).
+This promotion does not extend the RAM passband measurement, actual-feed proof
+or high-rate hopping qualification.
 
 Offline firmware/Python regressions and the recorded manually invoked native targets
 can be repeated without opening a radio:
@@ -361,9 +455,11 @@ python3 scripts/v065/package.py \
 ```
 
 The output directory must be new and both source checkouts must have clean
-tracked files. Packaging itself does not access a radio. Use only the
-`1r1t-ram` DFU/ITB with the serial-bound RAM procedure above for this high-rate
-experiment; its omission of a persistent `.frm` is deliberate.
+tracked files. Packaging itself does not access a radio. RAM experiments use
+the `1r1t-ram` DFU/ITB with the serial-bound RAM procedure above; that variant
+deliberately omits a persistent `.frm`. Persistent installation uses the
+explicit `1r1t` artifact and qualified deployment procedure. The default
+`2r2t` artifact has a separate topology and qualification scope.
 
 ## Hopping follow-up
 

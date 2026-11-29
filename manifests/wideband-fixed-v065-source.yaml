@@ -2,7 +2,7 @@
 # Qualified high-rate 1R1T replacement bytes and postflash evidence are bound separately.
 schema: plutosdr-fw.source-manifest
 schema_version: 1
-release_state: candidate
+release_state: final-release
 generic_build_topology: revc-2r2t
 firmware_repo: https://github.com/misko/plutosdr-fw.git
 
