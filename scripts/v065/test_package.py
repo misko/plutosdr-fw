@@ -210,6 +210,51 @@ class PackagingTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "parent FIT hash mismatch"):
             pack.build_variant(fit.packed(), "2r2t")
 
+    def test_persistent_promotion_keeps_exact_ram_fit_and_dfu_without_qualifying_it(
+        self,
+    ):
+        original = self.fit()
+        replacements = {
+            "usr/sbin/iiod": b"new-daemon",
+            "usr/lib/libiio.so.0.25": b"new-library",
+        }
+        ram_fit, ram_binding = pack.build_variant(
+            original, "1r1t-ram", replacements, "a" * 40
+        )
+        installed_fit, installed_binding = pack.build_variant(
+            original, "1r1t", replacements, "a" * 40
+        )
+        self.assertEqual(installed_fit, ram_fit)
+        ram_stem, ram_payloads = pack.artifact_payloads(ram_fit, "1r1t-ram")
+        stem, payloads = pack.artifact_payloads(installed_fit, "1r1t")
+        self.assertEqual(stem, "plutoplus-spf-wideband-fixed-v065-1r1t-pluto")
+        self.assertNotEqual(stem, ram_stem)
+        self.assertEqual(payloads["itb"], ram_payloads["itb"])
+        self.assertEqual(payloads["dfu"], ram_payloads["dfu"])
+        self.assertNotIn("frm", ram_payloads)
+        self.assertEqual(
+            payloads["frm"],
+            installed_fit + hashlib.md5(installed_fit).hexdigest().encode() + b"\n",
+        )
+        self.assertFalse(installed_binding["ram_only"])
+        self.assertFalse(installed_binding["hardware_qualified"])
+        self.assertTrue(
+            all(value is False for value in installed_binding["qualification"].values())
+        )
+        self.assertIn("reflash", installed_binding["topology"]["recovery"])
+        self.assertIn("v0.64", installed_binding["topology"]["recovery"])
+        self.assertIn("reboot", ram_binding["topology"]["recovery"])
+        self.assertEqual(installed_binding["components"], ram_binding["components"])
+
+    def test_default_artifact_containers_keep_original_names_and_frm(self):
+        fit, _ = pack.build_variant(self.fit(), "2r2t")
+        stem, payloads = pack.artifact_payloads(fit, "2r2t")
+        self.assertEqual(stem, "plutoplus-spf-wideband-fixed-v065-pluto")
+        self.assertEqual(set(payloads), {"itb", "dfu", "frm"})
+        self.assertEqual(pack.cpio.fit_body(payloads["dfu"]), fit)
+        with self.assertRaisesRegex(ValueError, "unsupported topology variant"):
+            pack.artifact_payloads(fit, "unknown")
+
     def test_reject_kernel_or_other_unapproved_replacement(self):
         with self.assertRaisesRegex(ValueError, "replacement inventory"):
             pack.replace_components(self.fit(), {"/images/linux_kernel@1": b"changed"})

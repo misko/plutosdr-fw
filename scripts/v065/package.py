@@ -1,4 +1,4 @@
-"""Create default and RAM-only RX0/TX2 v0.65 images over the exact v0.64 DFU."""
+"""Create default, RAM-only and explicit persistent RX0/TX2 v0.65 artifacts."""
 
 from __future__ import annotations
 
@@ -31,7 +31,8 @@ PHY = "/amba/spi@e0006000/ad9361-phy@0"
 DDS = "/fpga-axi@0/cf-ad9361-dds-core-lpc@79024000"
 ADC = "/fpga-axi@0/cf-ad9361-lpc@79020000"
 DTBS = tuple("/images/fdt@" + str(index) for index in (1, 2, 3))
-VARIANTS = ("2r2t", "1r1t-ram")
+DEFAULT_VARIANTS = ("2r2t", "1r1t-ram")
+VARIANTS = (*DEFAULT_VARIANTS, "1r1t")
 EXECUTABLES = {"usr/sbin/iiod", "usr/lib/libiio.so.0.25"}
 
 
@@ -193,7 +194,7 @@ def build_variant(parent_fit, variant, replacements=None, libiio_source=None):
         before["/images/ramdisk@1"]["data"], replacements, libiio_source
     )
     fit_replacements = {"/images/ramdisk@1": rootfs}
-    if variant == "1r1t-ram":
+    if variant in ("1r1t-ram", "1r1t"):
         for path in DTBS:
             require(path in before, "missing FIT DTB " + path)
             fit_replacements[path] = narrow_dtb(before[path]["data"])
@@ -249,9 +250,13 @@ def build_variant(parent_fit, variant, replacements=None, libiio_source=None):
                 "phy": "adi,ad9361",
                 "dds": "adi,axi-ad9364-dds-6.00.a",
                 "target_serial": SERIAL,
-                "recovery": "reboot to unchanged persistent image",
+                "recovery": (
+                    "reboot to unchanged persistent image"
+                    if variant == "1r1t-ram"
+                    else "reflash the SHA-pinned v0.64 2R2T parent image"
+                ),
             }
-            if variant == "1r1t-ram"
+            if variant in ("1r1t-ram", "1r1t")
             else {"inherited_from_parent": True}
         ),
         "qualification": {
@@ -263,11 +268,32 @@ def build_variant(parent_fit, variant, replacements=None, libiio_source=None):
     return result, binding
 
 
+def artifact_payloads(fit, variant):
+    """Container promotion changes filenames and adds FRM; FIT/DFU stay exact."""
+    require(variant in VARIANTS, "unsupported topology variant")
+    dfu = cpio.add_dfu_suffix(fit)
+    require(cpio.fit_body(dfu) == fit, "DFU round-trip mismatch")
+    stem = (
+        "plutoplus-spf-wideband-fixed-v065"
+        + ("-" + variant if variant != "2r2t" else "")
+        + "-pluto"
+    )
+    payloads = {"itb": fit, "dfu": dfu}
+    if variant != "1r1t-ram":
+        payloads["frm"] = fit + hashlib.md5(fit).hexdigest().encode() + b"\n"
+    return stem, payloads
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--parent", type=Path, required=True)
     parser.add_argument("--output", type=Path, required=True)
-    parser.add_argument("--variant", choices=(*VARIANTS, "both"), default="both")
+    parser.add_argument(
+        "--variant",
+        choices=(*VARIANTS, "both"),
+        default="both",
+        help="both retains the default 2r2t and RAM-only artifacts; persistent 1r1t is explicit",
+    )
     parser.add_argument("--iiod", type=Path)
     parser.add_argument("--libiio", type=Path)
     parser.add_argument("--libiio-source", type=Path)
@@ -318,20 +344,12 @@ def main():
     )
     args.output.mkdir(parents=True, exist_ok=False)
     index = {}
-    for variant in VARIANTS if args.variant == "both" else (args.variant,):
+    for variant in DEFAULT_VARIANTS if args.variant == "both" else (args.variant,):
         fit, details = build_variant(
             parent_fit, variant, replacements, args.libiio_source_commit
         )
-        dfu = cpio.add_dfu_suffix(fit)
-        require(cpio.fit_body(dfu) == fit, "DFU round-trip mismatch")
-        stem = (
-            "plutoplus-spf-wideband-fixed-v065"
-            + ("-1r1t-ram" if details["ram_only"] else "")
-            + "-pluto"
-        )
-        payloads = {"itb": fit, "dfu": dfu}
-        if not details["ram_only"]:
-            payloads["frm"] = fit + hashlib.md5(fit).hexdigest().encode() + b"\n"
+        stem, payloads = artifact_payloads(fit, variant)
+        dfu = payloads["dfu"]
         binding = {
             "schema": "plutosdr-fw.wideband-fixed-artifact/v1",
             "firmware": VERSION,
