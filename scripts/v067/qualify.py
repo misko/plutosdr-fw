@@ -4,6 +4,8 @@ import argparse
 import dataclasses
 import importlib.util
 import json
+import shutil
+import tempfile
 import struct
 import time
 from pathlib import Path
@@ -64,7 +66,29 @@ def inspect_iq(directory, target, fixture):
     return rows
 
 
+def record_locally(directory, capture):
+    """Let the recorder flush and mute the fixture before copying IQ to the archive."""
+    if directory.exists():
+        raise FileExistsError(directory)
+    directory.parent.mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory(prefix="v067-capture-") as scratch:
+        local = Path(scratch) / "capture"
+        try:
+            capture(local)
+        finally:
+            if local.is_dir():
+                # Expose a case only after every file (including fault receipts) is copied.
+                with tempfile.TemporaryDirectory(prefix=".v067-copy-", dir=directory.parent) as dest:
+                    copied = Path(dest) / "capture"
+                    shutil.copytree(local, copied)
+                    copied.rename(directory)
+
+
 def acquire(directory, n, target, duration, gain):
+    record_locally(directory, lambda local: _acquire(local, n, target, duration, gain))
+
+
+def _acquire(directory, n, target, duration, gain):
     import adi
     from pluto_plus.hardware.iio import _mute_transmit
     from pluto_plus.hardware.preflight import verify_metadata_runtime

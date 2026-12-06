@@ -1,7 +1,7 @@
 {
   "linux": "52b5f8dbb6d82f0adc2ae5d3b703dd548ded6cea",
   "libiio": "9bc40eefac6fc8a516886151db05b6ad84abd68d",
-  "pluto_plus_utils": "46b0a7b90d841fa9f0d660e4e717b90910f198d7",
+  "pluto_plus_utils": "8c176ed09fb8031026dd67efea43af774dab57dc",
   "sha256": {
     "kernel": "c9817dbccc4207ce2fe5e0225b1b7832e0aa33569919140113d026d0f905b49d",
     "kernel_config": "0914b218b81723de1558b667ebacae09566ee2df36626868eceb0f38d8ea05e0",
