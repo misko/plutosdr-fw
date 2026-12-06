@@ -1,5 +1,6 @@
 """Qualify per-IF dwell on the serial-bound cabled Pluto+ and regrade saved IQ offline."""
 import argparse
+import hashlib
 from dataclasses import dataclass
 import json
 from pathlib import Path
@@ -45,6 +46,22 @@ def cases():
     ]
 
 
+def unique_cabled_blocks(iq):
+    """Cabled analog IQ includes receiver noise; exact repeated blocks indicate stale samples."""
+    per_ms = RATE // 1000
+    if len(iq) % per_ms:
+        raise ValueError("fractional millisecond in complete cabled IQ")
+    for lane in (0, 2):
+        seen = set()
+        for start in range(0, len(iq), per_ms):
+            block = iq[start:start + per_ms, lane:lane + 2].tobytes()
+            fingerprint = hashlib.sha256(block).digest()
+            if fingerprint in seen:
+                raise ValueError("identical 1 ms blocks on a cabled RX lane")
+            seen.add(fingerprint)
+    return len(iq) // per_ms
+
+
 def inspect_visits(directory, case, fixture):
     """Check lengths against the requested list and measure the RF present in each 20 ms section."""
     import numpy as np
@@ -85,6 +102,7 @@ def inspect_visits(directory, case, fixture):
             if rec.target != case.tone_target:
                 continue
             tone_hz = fixture["dds_hz"] + fixture["readback_tx_lo_hz"] - rec.verified_frequency_hz
+            distinct_blocks = unique_cabled_blocks(iq)
             segments = []
             for start in range(0, expected_samples, GUARD_SAMPLES):
                 section = iq[start:start + GUARD_SAMPLES]
@@ -93,7 +111,8 @@ def inspect_visits(directory, case, fixture):
                 segments.append(dict(offset_samples=start, samples=len(section), measured_hz=metrics.measured_tone_hz,
                                      snr_db=[rx.snr_db for rx in metrics.receivers]))
             tones.append(dict(visit=rec.visit, target=rec.target, verified_if_hz=rec.verified_frequency_hz,
-                              valid_start=rec.valid_start, valid_end=rec.valid_end, segments=segments))
+                              valid_start=rec.valid_start, valid_end=rec.valid_end, segments=segments,
+                              distinct_1ms_blocks_per_rx=distinct_blocks))
     if fixture is not None and len(tones) < 2:
         raise ValueError("fewer than two RF-confirmed visits to this target")
     return windows, tones

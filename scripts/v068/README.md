@@ -42,6 +42,19 @@ python3 scripts/v068/package.py \
 cmp artifact.json rebuilt/artifact.json
 ```
 
+To compile the two ARM components from source, use the release's `daemon-build.sh` with the libiio revision in `sources.json`, metadata commit `3294365ff44da26b261be4a2ccb241b7896d23ad`, and the same Linaro ARM hard-float GCC 7.3.1 Buildroot SDK used for v0.67. The script verifies hashes of the installed ELFs. The kernel and FPGA are supplied by the pinned parent DFU.
+
+```sh
+git clone --branch codex/variable-dwell-v068 https://github.com/misko/libiio.git libiio
+git -C libiio checkout --detach "$(jq -r .libiio sources.json)"
+git clone --branch iio-throughput-sampler-wake-v5-source/metadata-v1 --depth 1 \
+  https://github.com/misko/plutosdr-fw.git metadata
+test "$(git -C metadata rev-parse HEAD)" = 3294365ff44da26b261be4a2ccb241b7896d23ad
+bash daemon-build.sh arm libiio metadata "${PLUTO_HOST_SDK:?Set the Buildroot output/host path}" out-arm
+cmp iiod out-arm/stage/usr/sbin/iiod
+cmp libiio.so.0.25 out-arm/stage/usr/lib/libiio.so.0.25
+```
+
 The cabled qualification on development radio `.15` uses TX2 through 30 dB attenuation and a splitter to both receivers. Each 20 ms section of each matched tone window is checked on both RX lanes. The checks also include repeated IFs, intermediate millisecond lengths, 48-target lists, and v5/v6/v7 compatibility. For each boot, run the release's host recorder environment with a fast temporary directory, then retain the evidence directory for independent offline regrading.
 
 ```sh
