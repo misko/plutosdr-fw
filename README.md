@@ -5,6 +5,11 @@ For release discovery and safe persistent or RAM-only installation on Pluto
 and Pluto+, see **[Flashing firmware](flashing.md)**. Pluto+ users should read
 its bootloader safety warning before copying any image to a radio.
 
+The v0.66 Pluto+ 1R1T image decodes channel 2 XYZ in the FPGA at 60 MS/s.
+The [operator guide](scripts/v066/README.md) covers installation, RX1 tuning
+and retrieval of the three values and their per-bit confidence masks. See the
+[hardware results](reports/v066/README.md) for measured coverage and limits.
+
 The v0.64 continuous position scanner adds 24 counter-timed IF targets at
 10 MS/s using eight resident Fast Lock slots, with verified profile replacement
 and dual-RX IQ receipts. See [capture and qualification](scripts/v064/README.md)

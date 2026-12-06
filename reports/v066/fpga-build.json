@@ -1,0 +1,55 @@
+{
+  "firmware": "v0.65-plutoplus-spf-cfo-ram-efc54cf63e5e",
+  "serial": "104000b29905000e17000800065934759d",
+  "refinement_utilization": {
+    "Slice LUTs": 643.0,
+    "Slice Registers": 346.0,
+    "Block RAM Tile": 4.0,
+    "DSPs": 11.0
+  },
+  "original_bit_sha256": "edce6660b3f7a246d817e212dec7959f760a56428b91cade43dcaaf91e9ed86a",
+  "source_sha256": "bf4b4c173d048ccf34cdb5fb589ada8efe9d0a16db22d6d870f716956acd4c73",
+  "receiver_checkpoint": "fb532f4cbe9b491d7e58471f45d423edb140d9dce38d546fd9bc3e305eec55a1",
+  "old_receiver_checkpoint": "bdf44b5013d00896491acd09f5303532180086894ec9dc9054535f6a2863b90c",
+  "patch_sha256": "1cdd4a00b2ee900a728cd2062766ac0230a8fdec58ba0b8c33e6607721334949",
+  "incremental_patch_sha256": "eb867cb1428b46b9cc6db3bb89435cb4736df33cc2bd5a22469f01eb5368889d",
+  "bitstream_sha256": "efc54cf63e5ee0b3daba47f16bbca189df032086ef2a0d03c0a9fbe10d032b38",
+  "dfu_sha256": "a63a522d58b0331bcf2abcaf22efa045d7a644a7aa12804a75d2f4d3cd78bcb3",
+  "fit_sha256": "2bd1b328e059075d61febeb85253d90074e0ed6404f967822450a319f72a840f",
+  "timing_ns": {
+    "WNS": 0.662,
+    "TNS": 0.0,
+    "WHS": 0.027,
+    "THS": 0.0,
+    "WPWS": 0.264
+  },
+  "route": {
+    "# of routable nets": 33609,
+    "# of fully routed nets": 33609,
+    "# of nets with routing errors": 0
+  },
+  "utilization": {
+    "Slice LUTs": 15259.0,
+    "Slice Registers": 19163.0,
+    "Block RAM Tile": 27.0,
+    "DSPs": 68.0
+  },
+  "no_added_critical_cdc": true,
+  "serial_parent_bitstream_sha256": "2a36f6c122bfcf298a8bb6c415fd773ea56f059b638bd714affd75f3158e8087",
+  "serial_parent_dcp_sha256": "b8039207fc81c679001f8d532b1319945b5163cc71d3ab2658a7b7640941cb38",
+  "increment_from_serial_sha256": "d2142092ab45454236a6a9b03fbd3a093dcf3b62dc4d02c3819eac9b52bd52cb",
+  "joint_parent_firmware": "v0.65-plutoplus-spf-cfo-ram-873154a220af",
+  "joint_parent_bitstream_sha256": "873154a220af06ef34072b94e8d377a8b7e1bde89a057390f487a9f2be0a0ebc",
+  "joint_parent_dcp_sha256": "2cef31eab476c7f9bdb461501cc554ebced29ae0044aa747bf84c4d0c5c1195b",
+  "increment_from_joint_sha256": "790c457ad7944f639e84b5d6804338fc74a17efdfbf45160a439f047a3e1bfcf",
+  "period_rtl_ready_sha256": "3f0a794d63aae0f47056f3c7dcab9d0533ec75c4d0365ec7f743d19e23942729",
+  "period_state_evidence_sha256": "6d7976622373a30d93fd377c587b8bb36530e11e49ce154c6d9321a72dd8a3c8",
+  "joint_parent_graph": {
+    "parent_xsa_sha256": "8c558df326a6ea4a6ef647999c900ef7c2508d8c8f0052b7c305bf900a7a52ba",
+    "modules": 31,
+    "pin_connections": 943,
+    "address_ranges": 10,
+    "bus_connections": 41,
+    "identical_graph": true
+  }
+}

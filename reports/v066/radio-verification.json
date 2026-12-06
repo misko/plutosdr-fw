@@ -1,0 +1,201 @@
+{
+  "firmware": "v0.66-plutoplus-spf-fpga-xyz",
+  "qualification": "Exact release DFU booted in RAM; independently verified flash-format FRM and ITB contain identical FIT",
+  "date_utc": "2026-12-06",
+  "host": "192.168.1.15",
+  "serial": "104000b29905000e17000800065934759d",
+  "phy": "ad9361",
+  "physical_mode": "1r1t",
+  "tx_selector": "00000002",
+  "rx_selector": "00000001",
+  "capture_topology": "TX2 through 30 dB attenuation and splitter to RX1",
+  "hashes": {
+    "dfu_sha256": "c2f67e23aab449b1208cb3a0d750c2900034ab4f4c0a494360ba605b2d9fc7e5",
+    "fit_sha256": "3c453b87897c95a298873af065a4511616e2558face2baf1257cff2ce3533128",
+    "frm_sha256": "bb79af0850a896c0b1968b2c2d1c8c4bd521dde535f0b4875ecc2aa4f7b3c194",
+    "bitstream_sha256": "efc54cf63e5ee0b3daba47f16bbca189df032086ef2a0d03c0a9fbe10d032b38",
+    "arm_reader_sha256": "dd1d3dad750acdc6d7299819a66220e973afe09289211d6deeff2abadbefb3cc",
+    "xyz_configure_sha256": "fc2ef82c095d355803457549ece644b92a3d58c6bffcb05933b055b15a3a6306"
+  },
+  "configured_hardware": {
+    "readback": {
+      "in_voltage_sampling_frequency": "60000000",
+      "in_voltage_rf_bandwidth": "56000000",
+      "out_altvoltage0_RX_LO_frequency": "1341810376",
+      "in_voltage0_gain_control_mode": "manual",
+      "in_voltage0_hardwaregain": "40.000000 dB",
+      "out_altvoltage1_TX_LO_powerdown": "1",
+      "in_voltage_filter_fir_en": "0",
+      "tx_buffer": "0",
+      "adc_clock": "60000000",
+      "rx_buffer": "0"
+    },
+    "config_output": "Channel 2 XYZ, RX1, 60000000 samples/s, 1341810376 Hz IF, 56000000 Hz RF bandwidth, 40.000000 dB manual, TX powered down\n",
+    "in_image_helpers": {
+      "bit-rx": "dd1d3dad750acdc6d7299819a66220e973afe09289211d6deeff2abadbefb3cc",
+      "xyz-configure": "fc2ef82c095d355803457549ece644b92a3d58c6bffcb05933b055b15a3a6306"
+    },
+    "receiver": {
+      "magic": 1112101937,
+      "format": 65537,
+      "capacity": 40,
+      "words": 16,
+      "control": 0,
+      "status": 0
+    }
+  },
+  "tests": {
+    "ut-0-1": {
+      "input_iq_sha256": "09826037d901e2936a5312c5aec479017738099a244ff82a7704c9a4d307d602",
+      "sample_rate_hz": 60000000,
+      "if_hz": 1341810376,
+      "tx_offset_hz": 0,
+      "replay_rx_gain_db": 40,
+      "replay_tx_gain_db": -15.0,
+      "fpga_records": 40,
+      "independent_cpu": "fullsamp07-235867674c64",
+      "jointly_scored": {
+        "fpga_locks": 40,
+        "cpu_locks": 41,
+        "matched_locks": 40,
+        "fpga_qualified": 7665,
+        "cpu_qualified": 7858,
+        "fpga_complete": 25,
+        "cpu_complete": 28,
+        "paired_fpga_qualified": 7665,
+        "paired_cpu_qualified": 7666,
+        "joint_qualified": 7659,
+        "fpga_only": 6,
+        "cpu_only": 7,
+        "joint_opposite": 0,
+        "paired_exact_triples": 21,
+        "paired_fpga_complete": 25,
+        "paired_cpu_complete": 27,
+        "cfo_median_delta_hz": 654.0,
+        "cfo_median_absolute_delta_hz": 654.0,
+        "three_way_exact": 21
+      },
+      "source_exact_triples": {
+        "cpu": {
+          "exact_triples": 28
+        },
+        "fpga": {
+          "exact_triples": 25
+        }
+      },
+      "comparator": "Independent FULLSAMP07 frame/CFO acquisition on captured RX1 IQ, then station joint-129 and sss-17 bounded D24 consensus",
+      "counted_window": "FPGA arm through table full or gate stop; score only starts with complete IQ aperture on identical RX1 samples",
+      "matching_tolerance_samples": 16,
+      "clipped_iq": 0,
+      "science_iq_sha256": "0ea7c1995abed63c29baf418c62f5bfec86c0e2ff50a137b083912e7293f6e96",
+      "scored_samples": 9000000,
+      "endpoint_witness_samples": 1500000,
+      "table_sha256": "34ededff054c609af5d7dc49b2d72d205a47c8945e0866f7ec78899af24c3ead",
+      "continuity": {
+        "metadata_blocks": 7,
+        "samples_per_block": 1500000,
+        "missing_samples": 0,
+        "tx_dma_errors_at_seal": 0
+      }
+    },
+    "fields-only": {
+      "input_iq_sha256": "09826037d901e2936a5312c5aec479017738099a244ff82a7704c9a4d307d602",
+      "sample_rate_hz": 60000000,
+      "if_hz": 1341810376,
+      "tx_offset_hz": 0,
+      "replay_rx_gain_db": 40,
+      "replay_tx_gain_db": -15.0,
+      "fpga_records": 40,
+      "fields_sha256": "6189e309c5458ffb306edfa19781c1c616ef698d08ae7f00ee30038c018f7b90",
+      "result": {
+        "frames": 40,
+        "ethernet_result_payload": 1920,
+        "rx_dma_enabled": false,
+        "retained_iq_bytes": 0,
+        "batch_stop_and_download_seconds": 0.029909479431807995,
+        "measured_batch_payload_bits_per_second": 513549.55993199325,
+        "qualified_bits": 7675,
+        "opposite_to_known_source": 0,
+        "complete_correct": 35
+      }
+    },
+    "fullsamp-10-s16": {
+      "input_iq_sha256": "814e80772a9437d353ded8462f496ee57b09d7e9a958e3815f9bf4cf7fc29798",
+      "sample_rate_hz": 60000000,
+      "if_hz": 1341810376,
+      "tx_offset_hz": 0,
+      "replay_rx_gain_db": 40,
+      "replay_tx_gain_db": -30.0,
+      "fpga_records": 40,
+      "independent_cpu": "fullsamp07-235867674c64",
+      "jointly_scored": {
+        "fpga_locks": 27,
+        "cpu_locks": 30,
+        "matched_locks": 27,
+        "fpga_qualified": 2591,
+        "cpu_qualified": 3011,
+        "fpga_complete": 0,
+        "cpu_complete": 0,
+        "paired_fpga_qualified": 2591,
+        "paired_cpu_qualified": 2704,
+        "joint_qualified": 2449,
+        "fpga_only": 142,
+        "cpu_only": 255,
+        "joint_opposite": 0,
+        "paired_exact_triples": 0,
+        "paired_fpga_complete": 0,
+        "paired_cpu_complete": 0,
+        "cfo_median_delta_hz": 1597.0,
+        "cfo_median_absolute_delta_hz": 2422.0,
+        "three_way_exact": 0
+      },
+      "source_exact_triples": {
+        "cpu": {
+          "exact_triples": 0
+        },
+        "fpga": {
+          "exact_triples": 0
+        }
+      },
+      "comparator": "Independent FULLSAMP07 frame/CFO acquisition on captured RX1 IQ, then station joint-129 and sss-17 bounded D24 consensus",
+      "counted_window": "FPGA arm through table full or gate stop; score only starts with complete IQ aperture on identical RX1 samples",
+      "matching_tolerance_samples": 16,
+      "clipped_iq": 0,
+      "science_iq_sha256": "2a204b118add68b3c0c4789d9f032ce39ad7bf75529584e8a57060e951b0775e",
+      "scored_samples": 9000000,
+      "endpoint_witness_samples": 1500000,
+      "table_sha256": "82e093f02a266c177e921b559b9afe1212e60f3f01458872cec104c444027ff4",
+      "continuity": {
+        "metadata_blocks": 7,
+        "samples_per_block": 1500000,
+        "missing_samples": 0,
+        "tx_dma_errors_at_seal": 0
+      }
+    }
+  },
+  "total_cabled_replay_seconds": 1.4938429119065404,
+  "original_firmware": "v0.65-plutoplus-spf-wideband-fixed",
+  "original_physical_mode": "2r2t",
+  "restored_physical_mode": "2r2t",
+  "restoration": {
+    "serial": "104000b29905000e17000800065934759d",
+    "stock_firmware": "v0.65-plutoplus-spf-wideband-fixed",
+    "all_four_flash_partitions_identical": true,
+    "boot_environment_preserved": true,
+    "prior_runtime_settings_match": true,
+    "setting_differences": {},
+    "agc_instantaneous_gain_delta": null,
+    "restored_tx_lo_powerdown": false,
+    "restored_muted_dds_tunings": [],
+    "buffers_idle": true,
+    "tx_powerdown": "1",
+    "flash_write": false
+  },
+  "qspi_partition_hashes_unchanged_through_restore": {
+    "mtd0_sha256": "b14aa2ede1151d6ae3e83754bcbd58567148be544ba65be6bc78c17e0b2ae43f",
+    "mtd1_sha256": "edcb57e90fef3baf7b12c7c64387affda14c9c05a93902769dff2d5e922efb57",
+    "mtd2_sha256": "c367d2dfb0c14bd807efbb83f8bea131a7c4f24b5c5557b6d27c0cfa4e2552fd",
+    "mtd3_sha256": "2e977283c4bf419d635a881aa1eec00cf4be4c1b5f4aef5401c2aa44e2de6c1c"
+  },
+  "capture_automation_inactive_before_and_after": true
+}
