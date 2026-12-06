@@ -5,6 +5,15 @@ fixed after the fact: **the version string is baked into the image at build
 time.** `/opt/VERSIONS` records `device-fw`, that is what a radio reports about
 itself, and that is what `scripts/verify_release.sh` reads back.
 
+## Pluto+ variable-length 2R2T scanner
+
+Build this profile from the published v0.64 dual-RX DFU and the pinned Linux
+and libiio components. Repack independently and compare all three containers.
+On the development radio, verify both RAM and persistent boots against the same
+FIT. Exercise the 21- and 48-target plans with cabled RF, re-read both receivers'
+IQ, and check the legacy scanner and ordinary RX before publishing. The
+[operator and build guide](scripts/v067/README.md) describes the commands.
+
 ## Pluto+ FPGA XYZ profile
 
 The named v0.66 1R1T image has its own [build and repack procedure](scripts/v066/BUILD.md).
