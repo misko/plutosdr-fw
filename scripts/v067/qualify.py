@@ -85,19 +85,18 @@ def record_locally(directory, capture):
 
 
 def acquire(directory, n, target, duration, gain):
-    record_locally(directory, lambda local: _acquire(local, n, target, duration, gain))
+    record_locally(directory, lambda local: record_tone(local, frequencies(n), target, duration, gain))
 
 
-def _acquire(directory, n, target, duration, gain):
+def record_tone(directory, plan, target, duration, gain, **recorder_options):
     import adi
     from pluto_plus.hardware.iio import _mute_transmit
     from pluto_plus.hardware.preflight import verify_metadata_runtime
     from pluto_plus.position_scan_record import record_position_scan
 
     verify_metadata_runtime(3)
-    plan = frequencies(n)
     fixture = fixture_v064.ToneFixture(target, plan[target], gain, radio_factory=adi.ad9361,
-                                       mute_transmit=_mute_transmit, target_count=n)
+                                       mute_transmit=_mute_transmit, target_count=len(plan))
     start = None
 
     def enable(prepared):
@@ -115,7 +114,7 @@ def _acquire(directory, n, target, duration, gain):
                 (directory / "fixture.json").write_text(json.dumps(data, indent=2) + "\n")
 
     record_position_scan(URI, SERIAL, directory, frequencies_hz=plan, duration=duration,
-                         gain_db=40, before_start_hook=enable, after_close_hook=close)
+                         gain_db=40, before_start_hook=enable, after_close_hook=close, **recorder_options)
 
 
 def verify(directory, n, target):

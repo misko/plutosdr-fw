@@ -1,0 +1,11 @@
+{
+  "linux": "52b5f8dbb6d82f0adc2ae5d3b703dd548ded6cea",
+  "libiio": "9a5e0f37cc28ee158d7dbc5fba1882fe270ec226",
+  "pluto_plus_utils": "c76f3a99d5610a492d88fc114824e6e4ae342809",
+  "sha256": {
+    "kernel": "c9817dbccc4207ce2fe5e0225b1b7832e0aa33569919140113d026d0f905b49d",
+    "kernel_config": "0914b218b81723de1558b667ebacae09566ee2df36626868eceb0f38d8ea05e0",
+    "iiod": "a4f85f4a66d42b0e69e30660bf46923273ec5934636d56a45f253f8aa3491a2b",
+    "libiio": "85e8fa666a2c17f59f02678937499551ef0ab846f58167bb6fdd3d1c6d5a7c4a"
+  }
+}

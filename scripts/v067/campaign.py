@@ -9,7 +9,10 @@ import subprocess
 import sys
 from pathlib import Path
 
-from qualify import SERIAL, URI, VERSION, acquire, frequencies, record_locally, verify
+if __package__:
+    from .qualify import SERIAL, URI, VERSION, acquire, frequencies, record_locally, verify
+else:
+    from qualify import SERIAL, URI, VERSION, acquire, frequencies, record_locally, verify
 
 HERE = Path(__file__).resolve().parent
 PHASES = ("ram", "flash")
@@ -118,8 +121,12 @@ def bind_grade(root, inputs, grade, proof=None):
     return result, paths
 
 
-def phase_evidence(root, phase, binding):
-    from deploy import verify_ram_boot
+def phase_evidence(root, phase, binding, *, version=VERSION, verify_ram_boot=None):
+    if verify_ram_boot is None:
+        if __package__:
+            from .deploy import verify_ram_boot
+        else:
+            from deploy import verify_ram_boot
 
     if phase not in PHASES:
         raise ValueError("unexpected qualification phase")
@@ -132,21 +139,21 @@ def phase_evidence(root, phase, binding):
     def grade():
         plan, result = read(d / "plan.json"), read(d / "result.json")
         if (read(d / "candidate-binding.json") != binding or plan["fit_sha256"] != binding["fit_sha256"]
-                or plan["image_sha256"] != binding["dfu_sha256"] or plan["expected_firmware"] != VERSION
+                or plan["image_sha256"] != binding["dfu_sha256"] or plan["expected_firmware"] != version
                 or result["outcome"] != "success" or result["returned_serial"] != SERIAL
-                or result["returned_firmware"] != VERSION):
+                or result["returned_firmware"] != version):
             raise ValueError("phase image or boot result mismatch")
         if phase == "ram":
             verify_ram_boot(root, binding)
         else:
             att = read(d / "attestation.json")
             before, after = read(d / "before.json"), read(d / "after.json")
-            if (plan["target_serial"] != SERIAL or att["serial"] != SERIAL or att["firmware"] != VERSION
+            if (plan["target_serial"] != SERIAL or att["serial"] != SERIAL or att["firmware"] != version
                     or att["fit_sha256"] != binding["fit_sha256"]
                     or not all(att.get(key) is True for key in ("persistent_qspi_fit_verified",
                                "physical_2r2t", "protected_regions_verified", "usb_lan_verified"))
                     or before["boot_id"] == after["boot_id"] or after["serial"] != SERIAL
-                    or after["firmware"] != VERSION or after["physical_2r2t"] != "1"
+                    or after["firmware"] != version or after["physical_2r2t"] != "1"
                     or any(after[k] != binding[k] for k in ("iiod_sha256", "libiio_sha256"))
                     or read(d / "lan-after.json") != after):
                 raise ValueError("persistent QSPI attestation mismatch")
@@ -172,7 +179,7 @@ def grade_scan(root, case, expected, target=None, legacy=False):
     return bind_grade(root, inputs, grade, case / "verification.json")
 
 
-def grade_v5(root, directory):
+def grade_v5(root, directory, *, version=VERSION):
     rates = {2_500_000, 10_000_000}
     reports = sorted(directory.glob("*/report.json"))
     if {p.parent.name for p in reports} != {str(rate) for rate in rates}:
@@ -186,7 +193,7 @@ def grade_v5(root, directory):
             report = read(p)
             files = sorted(p.parent.glob("*.ci16"))
             count = len(report["records"])
-            if (report["identity"]["hw_serial"] != SERIAL or report["identity"]["fw_version"] != VERSION
+            if (report["identity"]["hw_serial"] != SERIAL or report["identity"]["fw_version"] != version
                     or report["rx_mask"] != 3 or report["rate_hz"] != int(p.parent.name)
                     or count < 18 or [f.name for f in files] != [f"{i:05d}.ci16" for i in range(count)]
                     or sum(f.stat().st_size for f in files) != report["bytes"]):

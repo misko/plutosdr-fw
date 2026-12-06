@@ -27,7 +27,7 @@ LIBIIO = "usr/lib/libiio.so.0.25"
 EPOCH = 1796515200
 
 
-def updated_rootfs(compressed, replacements, sources):
+def updated_rootfs(compressed, replacements, sources, *, parent_version=v064.VERSION, version=VERSION):
     entries = cpio.read_newc(gzip.decompress(compressed))
     require(set(replacements) == {IIOD, LIBIIO}, "unexpected rootfs replacement")
     for name, content in replacements.items():
@@ -36,11 +36,11 @@ def updated_rootfs(compressed, replacements, sources):
         entries[name] = (meta, content)
     meta, original = entries["opt/VERSIONS"]
     lines = original.decode().splitlines()
-    for key, value in (("device-fw", VERSION), ("linux", sources["linux"]), ("libiio", sources["libiio"])):
+    for key, value in (("device-fw", version), ("linux", sources["linux"]), ("libiio", sources["libiio"])):
         current = [line for line in lines if line.startswith(key + " ")]
         require(len(current) == 1, "ambiguous version key " + key)
         if key == "device-fw":
-            require(current == ["device-fw " + v064.VERSION], "unexpected parent firmware")
+            require(current == ["device-fw " + parent_version], "unexpected parent firmware")
         lines = cpio.replace_version(lines, key, value)
     entries["opt/VERSIONS"] = meta, ("\n".join(lines) + "\n").encode()
     output = io.BytesIO()
@@ -77,6 +77,18 @@ def build(parent, source, kernel, daemon, library):
     return assets, info
 
 
+def write_assets(output, assets, report):
+    output.parent.mkdir(parents=True, exist_ok=True)
+    require(not output.exists(), "output directory already exists")
+    with tempfile.TemporaryDirectory(dir=output.parent) as temp:
+        stage = Path(temp) / "assets"
+        stage.mkdir()
+        for name, payload in assets.items():
+            (stage / name).write_bytes(payload)
+        (stage / "artifact.json").write_text(json.dumps(report, indent=2, sort_keys=True) + "\n")
+        stage.rename(output)
+
+
 def main():
     p = argparse.ArgumentParser(description=__doc__)
     for name in ("parent", "sources", "kernel", "iiod", "libiio", "output"):
@@ -86,15 +98,7 @@ def main():
     v064.legacy.check_elf(args.libiio, library=True)
     assets, report = build(args.parent.read_bytes(), json.loads(args.sources.read_text()),
                            args.kernel.read_bytes(), args.iiod.read_bytes(), args.libiio.read_bytes())
-    args.output.parent.mkdir(parents=True, exist_ok=True)
-    require(not args.output.exists(), "output directory already exists")
-    with tempfile.TemporaryDirectory(dir=args.output.parent) as temp:
-        stage = Path(temp) / "assets"
-        stage.mkdir()
-        for name, payload in assets.items():
-            (stage / name).write_bytes(payload)
-        (stage / "artifact.json").write_text(json.dumps(report, indent=2, sort_keys=True) + "\n")
-        stage.rename(args.output)
+    write_assets(args.output, assets, report)
     print(json.dumps(report, sort_keys=True))
 
 

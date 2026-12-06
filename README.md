@@ -5,6 +5,10 @@ For release discovery and safe persistent or RAM-only installation on Pluto
 and Pluto+, see **[Flashing firmware](flashing.md)**. Pluto+ users should read
 its bootloader safety warning before copying any image to a radio.
 
+The v0.68 Pluto+ 2R2T scanner adds per-entry dwell. An ordered list can mix
+20–100 ms valid IQ windows, each after the 20 ms settling guard. See the
+[per-frequency dwell guide](scripts/v068/README.md) for an alternating 20/100 ms example.
+
 The v0.67 Pluto+ 2R2T scanner accepts an ordered list of 1–48 IFs. It records
 20 ms of dual-RX IQ at 10 MS/s for each visit after a counter-verified 20 ms
 settling interval. The [scanner guide](scripts/v067/README.md) covers selecting
