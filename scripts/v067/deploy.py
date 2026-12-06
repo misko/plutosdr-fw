@@ -86,7 +86,8 @@ def verify_qualification(root, binding):
     require(q["schema"] == "plutosdr-fw.variable-scan-qualification/v1" and q["phase"] == "ram"
             and q["serial"] == ram.SERIAL and q["firmware"] == pack.VERSION
             and all(q[key] == binding[key] for key in ("dfu_sha256", "fit_sha256"))
-            and all(q[key] is True for key in ("verified", "legacy_verified", "restored", "tones_verified")),
+            and all(q.get(key) is True for key in ("verified", "legacy_verified", "restored",
+                                                    "tones_verified", "archived_iq_regraded")),
             "incomplete or mismatched RAM qualification")
     for count in (21, 48):
         rows = [row for row in q["plans"] if row["target_count"] == count]

@@ -19,6 +19,7 @@ class QualificationGate(unittest.TestCase):
         self.report = dict(self.binding, schema="plutosdr-fw.variable-scan-qualification/v1",
                            phase="ram", serial=deploy.ram.SERIAL, firmware=deploy.pack.VERSION,
                            verified=True, restored=True, tones_verified=True, legacy_verified=True,
+                           archived_iq_regraded=True,
                            plans=[dict(target_count=n, complete_sweeps=2, all_targets_verified=True,
                                        iq_counter_verified=True, restored=True) for n in (21, 48)],
                            evidence_sha256={"proof": deploy.pack.sha(data)})
@@ -32,6 +33,13 @@ class QualificationGate(unittest.TestCase):
 
     def test_accepts_both_plans_and_bound_evidence(self):
         self.assertEqual(self.verify(), self.report)
+
+    def test_requires_explicit_regrade_of_archived_iq(self):
+        self.report.pop("archived_iq_regraded")
+        for setting in ({}, {"archived_iq_regraded": False}, {"archived_iq_regraded": 1}):
+            with self.subTest(setting=setting), patch.dict(self.report, setting):
+                with self.assertRaisesRegex(ValueError, "qualification"):
+                    self.verify()
 
     def test_requires_both_target_lists(self):
         self.report["plans"].pop()
