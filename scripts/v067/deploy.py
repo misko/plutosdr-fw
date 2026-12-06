@@ -4,6 +4,7 @@ from __future__ import annotations
 import argparse
 from dataclasses import asdict, replace
 from datetime import UTC, datetime
+import errno
 import gzip
 import hashlib
 import json
@@ -251,9 +252,53 @@ def flash(args, ppu, pid, profile, binding, image, password, pin, evidence):
              "physical_2r2t": True, "protected_regions_verified": True, "usb_lan_verified": True})
 
 
+def require_postflight_fields(fields, boot_id, fit_sha):
+    require(fields["serial"] == ram.SERIAL and fields["boot_id"] == boot_id
+            and fields["firmware"] == pack.VERSION and fields["fit_sha256"] == fit_sha,
+            "postflight identity or FIT differs")
+    require([float(value) for value in fields["tx_hardwaregain_db"].split(",")] == [-80, -80]
+            and fields["tx_lo_powerdown"] == "1", "postflight TX settings differ")
+
+
+def postflight(args, ppu, profile, binding, password, pin, evidence):
+    """Read the persisted FIT and the idle RF state independently over USB and LAN."""
+    from pluto_plus.continuous_scan import ContinuousControlError
+    from pluto_plus.position_scan import PositionClient, PositionControl
+
+    expected = read(args.hardware_root / "flash/after.json")
+    baseline = read(args.hardware_root / "preflight/before.json")["paused_automation"]
+    require(bench.automation_state() == baseline, "automation differs from preflight")
+    require(expected["serial"] == ram.SERIAL and expected["firmware"] == pack.VERSION
+            and expected["physical_2r2t"] == "1", "unexpected persistent identity")
+    enrollment, usb = ram.enroll_usb(ppu, profile, password, evidence / "usb.known_hosts",
+                                     firmware=pack.VERSION, single=False)
+    ram.save(evidence / "usb-enrollment.json", enrollment)
+    lan = ppu.BoundSshBootstrapTransport(interface=None, host=ram.HOST, password=password, known_hosts_file=pin)
+    reports = {}
+    for name, endpoint in (("USB", usb), ("LAN", lan)):
+        output = endpoint.run(f"sh -s -- {ram.SERIAL} {binding['fit_bytes']}",
+                              stdin=ppu._REMOTE_RECONCILE_SCRIPT, timeout_s=120)
+        fields = ppu._parse_reconciliation_report(output)
+        ppu._require_remote_tx_safe(fields, ppu.PAIRED_RX_TX_CAPABLE_LAYOUT)
+        require_postflight_fields(fields, expected["boot_id"], binding["fit_sha256"])
+        reports[name] = fields
+    require(reports["USB"] == reports["LAN"], "USB and LAN postflight reports differ")
+    # Every scan version shares this owner. ENODATA is returned only when
+    # that owner is absent, before identities are compared on an active scan.
+    try:
+        PositionClient(ram.HOST).control("cf-ad9361-lpc", PositionControl(1, 1, 1))
+    except ContinuousControlError as exc:
+        require(exc.errno == errno.ENODATA, "scan owner remains active or unavailable")
+    else:
+        raise ValueError("scan owner remains active")
+    require(bench.automation_state() == baseline, "automation changed during postflight")
+    ram.save(evidence / "attestation.json", {"endpoints": reports, "scan_status_errno": errno.ENODATA,
+             "paused_automation": baseline, "dfu_sha256": binding["dfu_sha256"]})
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("operation", choices=("ram", "resume-ram", "qspi", "flash"))
+    parser.add_argument("operation", choices=("ram", "resume-ram", "qspi", "flash", "postflight"))
     for key in ("image-dir", "hardware-root", "known-hosts", "password-file"):
         parser.add_argument("--" + key, type=Path, required=True)
     parser.add_argument("--execute", action="store_true")
@@ -285,6 +330,8 @@ def main():
             require(read(evidence / "candidate-binding.json") == binding, "RAM candidate changed")
         if args.operation == "qspi":
             return_to_stock(args, ppu, profile, binding, password, pin, evidence)
+        elif args.operation == "postflight":
+            postflight(args, ppu, profile, binding, password, pin, evidence)
         elif is_flash:
             flash(args, ppu, pid, profile, binding, image, password, pin, evidence)
         else:

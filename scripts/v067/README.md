@@ -11,6 +11,10 @@ The v0.67 physical **2R2T** firmware scans **1 through 48 ordered IFs**. Supply 
 
 The v0.66 physical 1R1T image provides the fixed-tuning 60 MS/s FPGA XYZ decoder. This v0.67 image uses the v0.64 dual-RX FPGA design and returns raw IQ. [v0.66 operator guide](../v066/README.md)
 
+## Install the released image
+
+On a compatible Pluto+, verify the release checksums, identify the USB mass-storage volume by radio serial, and copy the v0.67 2R2T FRM to that volume as `pluto.frm`. Sync, safely eject, and verify the returned firmware version and both RX lanes. The development-bench network installer binds the exact source image, target serial and qualification evidence for `.15`. General PPU network installation requires a reviewed v0.67 flash profile for the intended source and target layouts. [USB installation procedure](../../flashing.md#identify-and-mount-one-radio)
+
 ## Record and verify
 
 Use the Pluto Plus Utils revision in `sources.json` with the ABI-3 native capture runtime. The example visits the three channel-1 IFs in X, Y, Z order on the development radio. Choose a new local output directory for each run. [Source pins](sources.json) · [PPU runtime installation](https://github.com/misko/pluto-plus-utils/blob/8c176ed09fb8031026dd67efea43af774dab57dc/docs/METADATA_CAPTURE_RUNTIME.md)

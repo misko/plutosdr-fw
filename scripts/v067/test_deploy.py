@@ -55,3 +55,16 @@ class QualificationGate(unittest.TestCase):
         self.report["evidence_sha256"] = {"../proof": "f" * 64}
         with self.assertRaisesRegex(ValueError, "evidence binding"):
             self.verify()
+
+
+class Postflight(unittest.TestCase):
+    def test_requires_the_flashed_boot_and_both_muted_transmitters(self):
+        boot_id, fit_sha = "attested-boot", "a" * 64
+        fields = dict(serial=deploy.ram.SERIAL, firmware=deploy.pack.VERSION, boot_id=boot_id,
+                      fit_sha256=fit_sha, tx_hardwaregain_db="-80.000000,-80.000000", tx_lo_powerdown="1")
+        deploy.require_postflight_fields(fields, boot_id, fit_sha)
+        for key, value in (("serial", "foreign"), ("firmware", "older"), ("boot_id", "another-boot"),
+                           ("fit_sha256", "b" * 64), ("tx_hardwaregain_db", "-80,-79"),
+                           ("tx_hardwaregain_db", "-80"), ("tx_lo_powerdown", "0")):
+            with self.subTest(key=key, value=value), self.assertRaises(ValueError):
+                deploy.require_postflight_fields({**fields, key: value}, boot_id, fit_sha)
