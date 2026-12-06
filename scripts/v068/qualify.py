@@ -131,6 +131,8 @@ def grade(root, directory, case):
         if (plan["schema"] != "spf.variable-dwell-plan/v1" or plan["dwell_ms"] != list(case.dwell)
                 or plan["frequencies_hz"] != list(case.ifs) or capture["serial"] != SERIAL or capture["uri"] != URI):
             raise ValueError("archived IFs, dwell or serial differ from request")
+        if capture["preparation"]["configured_kernel_buffers"] != 24:
+            raise ValueError("expected 24 DMA blocks on the per-target dwell path")
         proof = verify_position_scan(directory, minimum_sweeps=2)
         terminal = capture["terminal"]
         if (terminal["error"] or terminal["skipped"] or terminal["invalid"]

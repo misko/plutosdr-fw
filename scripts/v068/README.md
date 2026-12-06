@@ -26,6 +26,8 @@ A single `--dwell-ms` applies to every entry. To specify different durations, pr
 | 37 ms | 370,000 | 2,960,000 |
 | 100 ms | 1,000,000 | 8,000,000 |
 
+The v8 recorder requests 24 DMA blocks of 200,000 dual-RX samples each (38.4 MB). The radio keeps two blocks available for acquisition. Blocks can span visit boundaries, so a 100 ms visit can hold six DMA blocks while its IQ drains. The previous buffer count is restored on close.
+
 For the four-entry example, one sweep contains 240 ms of IQ and 80 ms of guards. Allow additional time for recall, lock, and scheduling. Read the verifier's measured revisit interval when sizing a recording. A longer dwell increases the average Ethernet throughput needed to drain the scan. Check complete visits, skipped and invalid visits, terminal accounting and saved-IQ verification for the actual plan.
 
 The archive includes the IFs and dwell list, the calibrated profiles, and a tuning receipt and hardware sample-counter interval for every visit. The checked archive format binds each COMPLETE payload to its own target and requested dwell. [Prior 2R2T scanner and host runtime](../v067/README.md)
@@ -61,5 +63,7 @@ The cabled qualification on development radio `.15` uses TX2 through 30 dB atten
 python scripts/v068/qualify.py ram --hardware-root ./hardware --artifact ./artifact.json
 python scripts/v068/qualify.py flash --hardware-root ./hardware --artifact ./artifact.json
 ```
+
+The release includes measured per-plan revisit intervals and complete window counts for RAM and persistent boots, plus representative 20 ms and 100 ms IQ windows. [Hardware results](https://github.com/misko/plutosdr-fw/releases/download/v0.68-plutoplus-spf-variable-dwell/qualification.md) · [Example IQ and receipts](https://github.com/misko/plutosdr-fw/releases/download/v0.68-plutoplus-spf-variable-dwell/representative-dwell-iq.tar.gz)
 
 The serial-bound promotion procedure verifies the exact image on USB and Ethernet before and after flashing. For a compatible Pluto+ using its standard USB mass-storage updater, verify the release checksums and copy the named 2R2T FRM as `pluto.frm`. [Installation guide](../../flashing.md)
