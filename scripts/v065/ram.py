@@ -18,7 +18,10 @@ import time
 from datetime import UTC, datetime
 from pathlib import Path
 
-import package as pack
+if __package__:
+    from . import package as pack
+else:
+    import package as pack
 
 HOST = "192.168.1.15"
 SERIAL = pack.SERIAL

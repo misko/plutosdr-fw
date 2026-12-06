@@ -5,6 +5,11 @@ For release discovery and safe persistent or RAM-only installation on Pluto
 and Pluto+, see **[Flashing firmware](flashing.md)**. Pluto+ users should read
 its bootloader safety warning before copying any image to a radio.
 
+The v0.67 Pluto+ 2R2T scanner accepts an ordered list of 1–48 IFs. It records
+20 ms of dual-RX IQ at 10 MS/s for each visit after a counter-verified 20 ms
+settling interval. The [scanner guide](scripts/v067/README.md) covers selecting
+frequencies, recording IQ and checking the saved windows.
+
 The v0.66 Pluto+ 1R1T image decodes channel 2 XYZ in the FPGA at 60 MS/s.
 The [operator guide](scripts/v066/README.md) covers installation, RX1 tuning
 and retrieval of the three values and their per-bit confidence masks. See the

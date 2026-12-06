@@ -15,8 +15,8 @@ class ToneFixture:
     """TX fixture hooks run inside the recorder's station lock."""
 
     def __init__(self, target, frequency_hz, gain_db, *, radio_factory, mute_transmit,
-                 sleep=time.sleep):
-        if not 0 <= target < 24 or not -80 <= gain_db <= -30:
+                 sleep=time.sleep, target_count=24):
+        if not 0 <= target < target_count <= 48 or not -80 <= gain_db <= -30:
             raise ValueError("fixture target or TX gain outside bounds")
         self.target, self.frequency_hz, self.gain_db = target, frequency_hz, gain_db
         self.tone_hz = 125_000 + target * 6_250
