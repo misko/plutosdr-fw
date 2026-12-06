@@ -5,6 +5,14 @@ fixed after the fact: **the version string is baked into the image at build
 time.** `/opt/VERSIONS` records `device-fw`, that is what a radio reports about
 itself, and that is what `scripts/verify_release.sh` reads back.
 
+## Pluto+ FPGA XYZ profile
+
+The named v0.66 1R1T image has its own [build and repack procedure](scripts/v066/BUILD.md).
+The published FIT includes the measured-period receiver, its ARM reader and the RF configuration command.
+Verify the v0.66 stamp, exact release DFU on hardware, identical FIT in the FRM and independent
+CPU replay comparison before publishing this profile. The generic main build produces a separate image.
+[Qualification results](reports/v066/README.md)
+
 ## The failure this procedure exists to prevent
 
 `device-fw` came from `git describe --abbrev=4 --dirty --always --tags`. The

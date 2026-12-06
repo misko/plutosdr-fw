@@ -1,0 +1,51 @@
+{
+  "arm_reader_cross_compilation_byte_identical": true,
+  "bench_ram_fit_sha256": "2bd1b328e059075d61febeb85253d90074e0ed6404f967822450a319f72a840f",
+  "cpio_compared_against_published_parent": {
+    "added": [
+      "usr/sbin/bit-rx",
+      "usr/sbin/xyz-configure"
+    ],
+    "changed_existing": [
+      "opt/VERSIONS"
+    ],
+    "changed_version_keys": [
+      "device-fw",
+      "hdl"
+    ],
+    "inherited_count": 766,
+    "release_count": 768
+  },
+  "cpio_compared_against_qualified_ram": {
+    "added": [
+      "usr/sbin/bit-rx",
+      "usr/sbin/xyz-configure"
+    ],
+    "changed_existing": [
+      "opt/VERSIONS"
+    ],
+    "changed_version_keys": [
+      "device-fw",
+      "hdl"
+    ],
+    "inherited_count": 766,
+    "release_count": 768
+  },
+  "dfu_suffix_id": "0456:b673",
+  "dumpimage_changed_since_published_parent": [
+    "fpga@1",
+    "ramdisk@1"
+  ],
+  "dumpimage_changed_since_ram_qualified_bitstream": [
+    "ramdisk@1"
+  ],
+  "fit_sha256": "3c453b87897c95a298873af065a4511616e2558face2baf1257cff2ce3533128",
+  "frm_fit_and_md5_verified": true,
+  "published_input_repack_exact": [
+    "itb",
+    "dfu",
+    "frm",
+    "artifact.json"
+  ],
+  "published_parent_fit_sha256": "9e76e90de7ef50c07663677f438334dea8dd554088e31d435c2b8eeed991c13b"
+}
