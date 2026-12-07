@@ -160,7 +160,7 @@
 +    wire signed [12:0] stored_component = step==4 ? ram_q[25:13] : ram_q[12:0];
 +    wire [12:0] updated_component = sum_saturated(clear_point ? 13'sd0 : stored_component, scaled_term);
  
-     (* rom_style="distributed" *) reg [13:0] kernel[0:127];
+     (* rom_style="distributed" *) reg [13:0] kernel[0:255];
      initial begin
 @@ -3147,20 +3151,18 @@
      reg [1:0] addr_rot, data_rot;

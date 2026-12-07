@@ -38,10 +38,10 @@ module edge_receiver(input clk,reset,upper,sample_valid,finish_input,input signe
     reg legacy_confirmed,spectral_event,have_stamp;
     reg [23:0] last_stamp;
     wire signed [23:0] stamp_delta=event_start[23:0]-last_stamp;
-    edge_fold_acquire folded(.clk(clk),.reset(reset),.enable(!upper && !legacy_confirmed && !input_ended),
+    edge_fold_acquire folded(.clk(clk),.reset(reset),.upper(upper),.enable(!legacy_confirmed && !input_ended),
         .dec_valid(dv),.dec_i(di),.dec_q(dq),.dec_count(cn),.proposal(proposal),
         .phase(proposal_phase),.origin(proposal_origin),.exact_score(proposal_exact),.control_score(proposal_ctrl));
-    edge_fold_follow follow(.clk(clk),.reset(reset),.disable_search(upper || legacy_confirmed || input_ended || finish_input),
+    edge_fold_follow follow(.clk(clk),.reset(reset),.disable_search(legacy_confirmed || input_ended || finish_input),
         .dec_valid(dv),.dec_count(cn),.latest_index(latest),.proposal(proposal),.phase(proposal_phase),
         .origin(proposal_origin),.exact_score(proposal_exact),.control_score(proposal_ctrl),
         .available(!busy && !ev && !pending_legacy && !done && !event_valid),.request(fold_request),.stamp(fold_stamp),
