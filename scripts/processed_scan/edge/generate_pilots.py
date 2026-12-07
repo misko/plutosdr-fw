@@ -33,3 +33,13 @@ with (out/"edge_fine_coeff.vh").open("w") as stream:
             raise ValueError("pilot amplitude exceeded signed coefficient width")
         word = sum((int(value)&255)<<(8*i) for i,value in enumerate(coeff))
         stream.write(f"fine_coeff[{k}]=32'h{word:08x};\n")
+
+# Store both components of the 128 half-circle rotations in a single
+# synchronous ROM. Each Q10 component occupies a signed 12-bit half-word.
+with (out / "edge_rotations.vh").open("w") as stream:
+    for index in range(128):
+        angle = index * np.pi / 128
+        real = round(1024 * np.cos(angle))
+        imag = round(1024 * np.sin(angle))
+        word = ((real & 0xfff) << 12) | (imag & 0xfff)
+        stream.write(f"rotations[{index}]=24'h{word:06x};\n")

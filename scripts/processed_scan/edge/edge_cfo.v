@@ -1,11 +1,12 @@
 // Refine the mixer-relative pilot frequency by despreading a single candidate
 // and unwrapping five phase differences. No frequency-bin bank or host seed.
 module edge_cfo(input clk,reset,upper,dec_valid,input_ended, input signed [23:0] dec_i,dec_q,
-  input request, input [13:0] first_index, output [13:0] latest_index,
+  input request, spectral_request, input [13:0] first_index, output [13:0] latest_index,
   output busy, output reg done, output reg signed [31:0] cfo_hz);
     localparam IDLE=0, WAIT_DATA=1, FETCH=2, OPERANDS=3, MULT=4, STORE=5,
         SET_LAG=6, READ_PAIR=7, PAIR_OPERANDS=8, PAIR_MULT=9, ACCUM=10,
-        SCALE=11, ANGLE_START=12, ANGLE_WAIT=13, UPDATE=14, HZ=15, FINISH=16;
+        SCALE=11, ANGLE_START=12, ANGLE_WAIT=13, UPDATE=14, HZ=15, FINISH=16, ZERO_PAD=17, FFT_START=18, FFT_WAIT=19;
+    reg spectral;
     reg [4:0] state;
     reg [13:0] next_index,base_index;
     assign latest_index=next_index-1'b1;
@@ -26,23 +27,48 @@ module edge_cfo(input clk,reset,upper,dec_valid,input_ended, input signed [23:0]
     always @(posedge clk) coeff<=fine_coeff[index];
     wire [15:0] selected=upper ? coeff[31:16] : coeff[15:0];
     reg signed [15:0] ai,aq,bi,bq;
+    wire signed [15:0] fft_ai,fft_aq,fft_bi,fft_bq;
+    wire fft_active=state==FFT_WAIT;
+    wire signed [15:0] mul_ai=fft_active ? fft_ai : ai, mul_aq=fft_active ? fft_aq : aq;
+    wire signed [15:0] mul_bi=fft_active ? fft_bi : bi, mul_bq=fft_active ? fft_bq : bq;
     reg signed [31:0] ii,qq,qi,iq;
     always @(posedge clk) begin
-        ii<=ai*bi; qq<=aq*bq; qi<=aq*bi; iq<=ai*bq;
+        ii<=mul_ai*mul_bi; qq<=mul_aq*mul_bq; qi<=mul_aq*mul_bi; iq<=mul_ai*mul_bq;
     end
     wire signed [32:0] dp_i=$signed(ii)+$signed(qq), dp_q=$signed(qi)-$signed(iq);
-    (* ram_style="block" *) reg [31:0] symbols[0:1759];
+    (* ram_style="block" *) reg [31:0] symbols[0:2047];
     reg [31:0] now_q,back_q;
     reg [2:0] stage;
     reg energy_pass, coherent;
     reg [44:0] energy;
     reg [3:0] loglag;
     reg [8:0] lag_half;
-    // One port is read/write, the other read-only.
+    wire [10:0] fft_addr_a,fft_addr_b;
+    wire [31:0] fft_data;
+    wire fft_write_a,fft_write_b,fft_done,fft_pass;
+    wire signed [10:0] fft_bin;
+    edge_spectrum spectrum(.clk(clk),.reset(reset),.start(state==FFT_START),
+        .addr_a(fft_addr_a),.addr_b(fft_addr_b),.write_a(fft_write_a),.write_b(fft_write_b),
+        .read_a(now_q),.read_b(back_q),.data(fft_data),
+        .ai(fft_ai),.aq(fft_aq),.bi(fft_bi),.bq(fft_bq),
+        .product_i(dp_i),.product_q(dp_q),.finished(fft_done),.accepted(fft_pass),.peak_bin(fft_bin));
+    wire [10:0] reversed;
+    genvar bit_index;
+    generate for(bit_index=0;bit_index<11;bit_index=bit_index+1)
+        assign reversed[bit_index]=index[10-bit_index];
+    endgenerate
+    wire [10:0] addr_a=fft_active ? fft_addr_a : spectral ? reversed : index;
+    wire [10:0] addr_b=fft_active ? fft_addr_b : index-lag_half;
+    wire [31:0] data_a=fft_active ? fft_data : state==ZERO_PAD ? 32'd0 : {dp_i[19:4],dp_q[19:4]};
+    // Both ports read synchronously; DIT butterflies write two disjoint
+    // addresses. The time-domain and frequency-domain passes share this RAM.
     always @(posedge clk) begin
-        if(state==STORE) symbols[index]<={dp_i[19:4],dp_q[19:4]};
-        else now_q<=symbols[index];
-        back_q<=symbols[index-lag_half];
+        if(state==STORE || state==ZERO_PAD || fft_write_a) symbols[addr_a]<=data_a;
+        now_q<=symbols[addr_a];
+    end
+    always @(posedge clk) begin
+        if(fft_write_b) symbols[addr_b]<=fft_data;
+        back_q<=symbols[addr_b];
     end
     reg signed [44:0] acc_i,acc_q;
     // Check both correlation axes in succession with one shared magnitude comparison.
@@ -67,7 +93,7 @@ module edge_cfo(input clk,reset,upper,dec_valid,input_ended, input signed [23:0]
             if(dec_valid) next_index<=next_index+1'b1;
             case(state)
             IDLE: if(request) begin
-                base_index<=first_index; state<=WAIT_DATA;
+                base_index<=first_index; spectral<=spectral_request; state<=WAIT_DATA;
             end
             WAIT_DATA: if(available>=3518) begin
                 index<=0; stage<=0; frequency<=0; energy_pass<=1; coherent<=1; state<=FETCH;
@@ -78,8 +104,18 @@ module edge_cfo(input clk,reset,upper,dec_valid,input_ended, input signed [23:0]
                 bi<=$signed(selected[7:0]); bq<=$signed(selected[15:8]); state<=MULT;
             end
             MULT: state<=STORE;
-            STORE: if(index==1759) state<=SET_LAG;
+            STORE: if(index==1759) begin
+                       if(spectral) begin index<=1760; state<=ZERO_PAD; end
+                       else state<=SET_LAG;
+                   end
                    else begin index<=index+1'b1; state<=FETCH; end
+            ZERO_PAD: begin index<=index+1'b1; if(index==2047) state<=FFT_START; end
+            FFT_START: state<=FFT_WAIT;
+            FFT_WAIT: if(fft_done) begin
+                // A 2.5 MS/s, 2048-bin frequency maps to bin*4096 in
+                // the legacy 5 MS/s Q24 frequency representation.
+                frequency<=$signed({fft_bin,12'd0}); coherent<=fft_pass; state<=HZ;
+            end
             SET_LAG: begin
                 // Native 5 MS/s lags 2, 8, 32, 128 and 512. Memory contains even samples.
                 loglag<={stage,1'b1}; lag_half<=energy_pass ? 0 : 9'd1 << {stage,1'b0};

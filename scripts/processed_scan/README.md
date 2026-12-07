@@ -2,7 +2,7 @@
 
 Use physical 1R1T with RX1, a native 60,000,000 complex samples/s and 56 MHz RF bandwidth. The scanner tunes, captures and decodes on the radio. Userspace receives per-visit receipts and decoded observations. The signed CI16 input would occupy 240 MB/s on one receive channel. A complete XYZ observation occupies 156 bytes on the wire, both ID observations together occupy 232 bytes, and an edge observation occupies 128 bytes. At 750 frame slots/s those correspond to 117, 174 and 96 kB/s respectively if every slot produces a result throughout its dwell. Retunes, guards, missed frames and visit receipts affect actual traffic.
 
-The released v0.69 image has fixed-tuning FPGA XYZ and the 10 MS/s IQ scanner. The SCN1 RAM image adds autonomous mixed-reader visits. PPU inspects the radio's available reader and channel map before applying the scan plan.
+The released v0.69 image runs fixed-tuning FPGA XYZ and the 10 MS/s raw-IQ scanner on the same physical 1R1T boot. The SCN1 engineering image extends that workflow with autonomous 60 MS/s ID, XYZ, lower-edge and upper-edge visits. Select the reader in the visit plan. PPU checks the radio's advertised reader and channel map before starting. Paired acquisition using both physical RX inputs uses the v0.68 2R2T image. [Published v0.69 release and receiver compatibility](../rx1_scan_xyz/README.md)
 
 | Reader | Channel-2 receive IF | Measurements |
 |---|---:|---|

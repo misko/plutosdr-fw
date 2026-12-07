@@ -72,6 +72,11 @@ def materialize(
         from compact_rom import modify
 
         modify(dest)
+        if use_edge:
+            from compact_receivers import modify as compact_receivers
+
+            compact_receivers(dest)
+            (dest / "compact-edge").touch(exist_ok=False)
     if adi_single:
         bd = dest / "hdl/projects/pluto/system_bd.tcl"
         text = bd.read_text()
@@ -143,7 +148,7 @@ if __name__ == "__main__":
     ap.add_argument(
         "--compact-rom",
         action="store_true",
-        help="use block memories for protocol lookup tables",
+        help="compact lookup tables and share arithmetic in mixed edge/native builds",
     )
     ap.add_argument(
         "--native-fdd",

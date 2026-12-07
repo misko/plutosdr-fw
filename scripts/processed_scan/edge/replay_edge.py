@@ -64,6 +64,42 @@ def prepare_controls(out):
     return truth
 
 
+def check_weak_lower(out):
+    """A repeatable 40 ms narrowband signal and its identical noise realization."""
+    rng = np.random.default_rng(61728)
+    rate = 10_000_000
+    count = rate // 25
+    cfo = -234_500
+    noise = (rng.normal(0, 100, count) + 1j * rng.normal(0, 100, count)).astype("complex64")
+    data = noise.copy()
+    template = qin_edge_pilot_frame(rate, "lower")
+    starts = []
+    while True:
+        start = 1754 + round(len(starts) * rate / 750)
+        if start + 8000 >= count:
+            break
+        length = min(len(template), count - start)
+        phase = rng.uniform(-np.pi, np.pi) + 2 * np.pi * cfo * np.arange(length) / rate
+        data[start:start + length] += 24 * template[:length] * np.exp(1j * phase)
+        starts.append(start * 6)
+
+    for name, samples in (("weak-lower", data), ("weak-lower-null", noise)):
+        pack_iq(out / f"{name}.iq", signal.resample_poly(samples, 6, 1))
+    assert not replay(out, "weak-lower-null", "lower"), "unmodulated noise passed"
+    rows = replay(out, "weak-lower", "lower")
+    assert len(rows) >= 2, "failed to acquire repeated weak lower-edge pilot"
+    matched = []
+    for stamp, measured_cfo, period, missed, slip, new_lock, exact, control, phase in rows:
+        nearest = min(starts, key=lambda truth: abs(truth - stamp))
+        assert abs(stamp - nearest) <= 36 and abs(measured_cfo - cfo) <= 1000
+        assert stamp + 42_240 <= 6 * count and phase == (stamp % 80_000) * 65_536
+        assert (period, missed, slip, new_lock) == (0, 0, 0, 1)
+        assert exact > control
+        matched.append(nearest)
+    assert len(set(matched)) == len(matched)
+    return {"events": len(rows), "frequency_hz": cfo, "matched_native_epochs": matched, "noise_events": 0}
+
+
 def host_reference(reports):
     full = json.loads((reports / "2026_12_01_frame_bit_recovery/public-receiver.json").read_text())
     if full["raw_iq_sha256"] != PUBLIC_SHA256:
@@ -163,6 +199,7 @@ def main():
         assert cut == [row for row in continuous if row[0] + 42_240 <= limit]
         cut_counts[limit] = len(cut)
     summary["finite-cuts"] = cut_counts
+    summary["weak-lower"] = check_weak_lower(out)
     (out / "verification.json").write_text(json.dumps(summary, indent=2) + "\n")
     print(json.dumps(summary, indent=2))
 

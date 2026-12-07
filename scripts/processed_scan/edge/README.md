@@ -8,6 +8,16 @@ The clock tracker retains a peak per nominal 80,000-native-sample slot. A repeat
 
 Each result carries the native start count, mixer-relative CFO, phase modulo 80,000 samples in Q16, observed average period in samples per slot in Q16, gap count, signed timing residual in native samples, and exact and control scores. Single-interval period estimates are quantized by the 12-sample decimator grid. Fit multiple timestamps within one acquisition to estimate long-term stretch.
 
+## Weak lower-edge acquisitions
+
+The `edge-lower` reader also searches for pilots that recur below the single-slot detector's threshold. The operator selects the usual lower-edge IF and dwell. The FPGA searches without a host-supplied time, frequency offset or frame command.
+
+At 2.5 MS/s it accumulates the complex product of samples 44 positions apart at matching phases in six successive 80,000-tick slots. It correlates this data against 128 signed lower-pilot coefficients across 3,333 timing bins. The first pair of candidate phases is available about 15.4 ms into a visit. Longer visits allow additional integration and new searches. For each candidate, it reads a complete pilot epoch from the IQ ring, checks nearby timing offsets and computes a 2,048-point spectrum of the despread samples. An in-band peak must be at least six times the mean spectral magnitude. The frequency bin spacing is 1,220.7 Hz. The original detector has priority, and a successful original-path observation suppresses further fallback work for that visit.
+
+An observation from this search reports a measured start, phase and CFO. It sets the new-lock flag and clears period-valid. Treat its zero period, missed-slot count and slip as unavailable. On those rows the score fields are the timing peak and background on a shared nine-bit scale. The background sums the searched-bin magnitudes and divides by 4,096. An original-path row retains its exact-versus-rotated-template scores. The separate upper-edge reader uses the original detector.
+
+In offline replay on 146 archived rooftop visits of 100 ms, the legacy CPU found candidates in 81 visits. The new FPGA detector matched a CPU candidate in 59 and remained silent on all 65 CPU-empty visits. It recovered the CPU-selected continuing carrier in 18 of 26 visits. A joint match required timing within 36 native samples and CFO within 1 kHz on the same CPU carrier in the same 20 ms tile. Of 789 emitted rows, 787 met that blind criterion. The IQ was native 10 MS/s interpolated to 60 MS/s. Native 60 MS/s cabled controls, a separate 96-window rooftop cohort and phase-randomized negatives were also checked. The weakest legacy candidates account for most misses.
+
 ## Reproduce the RTL check
 
 Use Verilator, a C++ compiler and Python 3.11 or later with NumPy, SciPy and the ALGO08v3 implementation providing `leo.analysis.starlink.templates.qin_edge_pilot_frame`. The input is the original 250 MS/s, 50 ms public channel-6 recording with its accompanying JSON tuning information. The script verifies its SHA-256 and separately reads the FULLSAMP frame ledger and the ALGO08v3 per-edge CPU CFO measurements.

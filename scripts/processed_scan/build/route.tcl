@@ -22,7 +22,8 @@ set detector system_i_frame_sync_0_synth_1
 reset_run impl_1
 reset_run synth_1
 reset_run $detector
-set_property STEPS.SYNTH_DESIGN.ARGS.DIRECTIVE Default [get_runs $detector]
+set synth_directive [expr {[file exists $root/compact-edge] ? "AreaOptimized_medium" : "Default"}]
+set_property STEPS.SYNTH_DESIGN.ARGS.DIRECTIVE $synth_directive [get_runs $detector]
 set_property STEPS.SYNTH_DESIGN.ARGS.CONTROL_SET_OPT_THRESHOLD 16 [get_runs $detector]
 set_property STEPS.OPT_DESIGN.ARGS.DIRECTIVE Default [get_runs impl_1]
 set_property STEPS.PLACE_DESIGN.ARGS.DIRECTIVE ExtraPostPlacementOpt [get_runs impl_1]
