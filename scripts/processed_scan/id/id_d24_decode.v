@@ -31,7 +31,7 @@ module id_d24_decode #(parameter integer CENTER_BIN = -71) (
     reg signed [24:0] di, dq;
     wire signed [15:0] x = word[31:16], y = word[15:0];
     reg signed [19:0] anchor_x, anchor_y;
-    reg [3:0] anchors, held_correct;
+    reg training_complete, holdouts_ok;
     reg [14:0] code_value, code_mask;
     reg [15:0] d24_value, d24_mask;
     wire is_train = (site < 11) && TRAIN[site];
@@ -66,25 +66,26 @@ module id_d24_decode #(parameter integer CENTER_BIN = -71) (
     end
     reg signed [48:0] partial, real_sum, rot_x, rot_y;
     wire signed [48:0] wide_product = {product[47],product};
-    wire signed [48:0] imag_diff = partial - wide_product;
+    wire subtract = state == ROTATE || state == PROJECT;
+    (* use_dsp = "yes" *) wire signed [48:0] combined =
+        subtract ? partial - wide_product : partial + wide_product;
     // 16-bit innovations times 20-bit anchors need at most 37 signed bits.
     // MSB decisions overwrite less-significant comparisons. Two's-complement
     // magnitude keeps all bits through the least significant one, then inverts.
     // One serial comparator grades the fixed axis and the marker projections.
-    reg [36:0] projection_x, projection_y;
     reg projection_negative, cross_negative, past_x, past_y, strong_projection;
     reg [5:0] magnitude_index;
     reg compare_d24;
-    wire magnitude_x = projection_x[0] ^ (projection_negative && past_x);
-    wire magnitude_y = projection_y[0] ^ (cross_negative && past_y);
+    wire magnitude_x = rot_x[0] ^ (projection_negative && past_x);
+    wire magnitude_y = rot_y[0] ^ (cross_negative && past_y);
     // Shift the complex pair with a common exponent. Symmetric range avoids
     // signed-negation overflow, preserving signs even for edge inputs.
     wire fits = rot_x <= 32767 && rot_x >= -32767 &&
                 rot_y <= 32767 && rot_y >= -32767;
-    wire signed [15:0] nx = rot_x[15:0], ny = rot_y[15:0];
+    reg signed [15:0] nx, ny;
     wire valid_site = have_ref[site] && have_data[site] && (nx != 0 || ny != 0);
-    wire anchors_ok = anchors == 7 && (anchor_x != 0 || anchor_y != 0);
-    wire all_markers_ok = anchors_ok && held_correct == 4;
+    wire anchors_ok = training_complete && (anchor_x != 0 || anchor_y != 0);
+    wire all_markers_ok = anchors_ok && holdouts_ok;
     assign code5_abstain = code5_low15_mask == 0;
     assign fullsamp_abstain = fullsamp_d24_mask == 0;
     assign code5_conditional = !code5_abstain;
@@ -113,8 +114,8 @@ module id_d24_decode #(parameter integer CENTER_BIN = -71) (
             accepted <= !rst && frame_ok;
             have_ref <= 0;
             have_data <= 0;
-            anchors <= 0;
-            held_correct <= 0;
+            training_complete <= !rst && frame_ok;
+            holdouts_ok <= !rst && frame_ok;
             anchor_x <= 0;
             anchor_y <= 0;
             code_mask <= 0;
@@ -144,23 +145,25 @@ module id_d24_decode #(parameter integer CENTER_BIN = -71) (
                 di <= (turns[1] ^ turns[0]) ? -select_i : select_i;
                 dq <= turns[1] ? -select_q : select_q;
                 if (have_ref[site] && have_data[site]) state <= RR;
-                else begin rot_x <= 0; rot_y <= 0; state <= STORE; end
+                else begin nx <= 0; ny <= 0; state <= STORE; end
             end
             RR: state <= QQ;
             QQ: state <= QR;
             QR: begin partial <= wide_product; state <= RQ; end
-            RQ: begin real_sum <= partial + wide_product; state <= PWAIT; end
+            RQ: begin real_sum <= combined; state <= PWAIT; end
             PWAIT: begin partial <= wide_product; state <= ROTATE; end
             ROTATE: begin
                 rot_x <= real_sum;
-                rot_y <= imag_diff;
+                rot_y <= combined;
                 state <= NORM;
             end
-            NORM: if (fits) state <= (site >= 11) ? SET_D24 : STORE;
+            NORM: if (fits) begin
+                      nx <= rot_x[15:0];
+                      ny <= rot_y[15:0];
+                      state <= (site >= 11) ? SET_D24 : STORE;
+                  end
                   else begin rot_x <= rot_x >>> 1; rot_y <= rot_y >>> 1; end
             SET_D24: begin
-                projection_x <= {{21{nx[15]}},nx};
-                projection_y <= {{21{ny[15]}},ny};
                 projection_negative <= nx[15];
                 cross_negative <= ny[15];
                 compare_d24 <= 1;
@@ -172,13 +175,13 @@ module id_d24_decode #(parameter integer CENTER_BIN = -71) (
             end
             STORE: begin
                 if (valid_site && is_train) begin
-                    anchors <= anchors + 1'b1;
                     anchor_x <= expected_one ? anchor_x - nx : anchor_x + nx;
                     anchor_y <= expected_one ? anchor_y - ny : anchor_y + ny;
                 end
-                if (site >= 11 && valid_site && strong_projection) begin
-                    d24_mask[site-11] <= 1;
-                    d24_value[site-11] <= nx > 0;
+                if (is_train && !valid_site) training_complete <= 0;
+                if (site >= 11) begin
+                    d24_mask <= {valid_site && strong_projection, d24_mask[15:1]};
+                    d24_value <= {valid_site && strong_projection && nx > 0, d24_value[15:1]};
                 end
                 if (site == 26) begin site<=0; state<=READ_INNOV; end
                 else begin site<=site+1'b1; state<=READ_REF; end
@@ -187,13 +190,13 @@ module id_d24_decode #(parameter integer CENTER_BIN = -71) (
             AX: state <= BY;
             BY: state <= AY;
             AY: begin partial <= wide_product; state <= BX; end
-            BX: begin real_sum <= partial + wide_product; state <= DWAIT; end
+            BX: begin real_sum <= combined; state <= DWAIT; end
             DWAIT: begin partial <= wide_product; state <= PROJECT; end
             PROJECT: begin
-                projection_x <= real_sum[36:0];
-                projection_y <= imag_diff[36:0];
+                rot_x <= real_sum;
+                rot_y <= combined;
                 projection_negative <= real_sum[36];
-                cross_negative <= imag_diff[36];
+                cross_negative <= combined[36];
                 compare_d24 <= 0;
                 magnitude_index <= 36;
                 past_x <= 0;
@@ -204,21 +207,20 @@ module id_d24_decode #(parameter integer CENTER_BIN = -71) (
             WEIGH: begin
                 if(magnitude_x != magnitude_y)
                     strong_projection <= magnitude_x;
-                past_x <= past_x || projection_x[0];
-                past_y <= past_y || projection_y[0];
-                projection_x <= projection_x >> 1;
-                projection_y <= projection_y >> 1;
+                past_x <= past_x || rot_x[0];
+                past_y <= past_y || rot_y[0];
+                rot_x <= rot_x >>> 1;
+                rot_y <= rot_y >>> 1;
                 magnitude_index <= magnitude_index - 1'b1;
                 if(magnitude_index==0) state <= compare_d24 ? STORE : DECIDE;
             end
             DECIDE: begin
-                if (anchors_ok && strong_projection) begin
-                    if (site < 11 && !is_train && projection_negative == expected_one)
-                        held_correct <= held_correct + 1'b1;
-                    if (site >= 11 && site <= 25) begin
-                        code_mask[site-11] <= 1;
-                        code_value[site-11] <= projection_negative;
-                    end
+                if (site < 11 && !is_train &&
+                    !(strong_projection && (projection_negative == expected_one)))
+                    holdouts_ok <= 0;
+                if (site >= 11 && site <= 25) begin
+                    code_mask <= {anchors_ok && strong_projection, code_mask[14:1]};
+                    code_value <= {anchors_ok && strong_projection && projection_negative, code_value[14:1]};
                 end
                 if (site == 26) state <= FINISH;
                 else begin site<=site+1'b1; state<=READ_INNOV; end
