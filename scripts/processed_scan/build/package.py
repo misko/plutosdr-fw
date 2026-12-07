@@ -6,15 +6,17 @@ import hashlib
 import io
 import json
 import re
+import shutil
 import subprocess
 import sys
+import tarfile
+import tempfile
 import zipfile
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(ROOT))
 from audit import inspect
-from reader import compile_reader
 
 from scripts.rx1_scan_xyz import release
 from scripts.rx1_scan_xyz.package import scan, xyz
@@ -151,11 +153,66 @@ def from_route(project):
     return bit, proof, margins
 
 
+def verify_source(ref, proof, work):
+    commit = subprocess.check_output(
+        ["git", "-C", ROOT, "rev-parse", "--verify", ref + "^{commit}"], text=True
+    ).strip()
+    archive = subprocess.check_output(
+        [
+            "git",
+            "-C",
+            ROOT,
+            "archive",
+            commit,
+            "--",
+            "scripts/processed_scan",
+            "scripts/v066",
+        ]
+    )
+    with tarfile.open(fileobj=io.BytesIO(archive)) as src:
+        src.extractall(work, filter="data")
+    reference = work / "scripts/v066/hdl"
+    dest = work / "prepared"
+    dest.mkdir()
+    for name in ("core", "wrapper"):
+        shutil.copytree(reference / name, dest / name)
+    # Placement and address maps are independently checked from the XSA.
+    board = dest / "hdl/projects/pluto/system_bd.tcl"
+    board.parent.mkdir(parents=True)
+    board.write_text("ad_ip_parameter axi_ad9361 CONFIG.MODE_1R1T 0\n")
+    args = [
+        sys.executable,
+        "-B",
+        work / "scripts/processed_scan/build/materialize.py",
+        dest,
+        "--readers",
+        *proof["readers"],
+    ]
+    for key, flag in (
+        ("native_fdd_only", "--native-fdd"),
+        ("adi_single", "--adi-single"),
+        ("compact_rom", "--compact-rom"),
+    ):
+        if proof[key]:
+            args.append(flag)
+    subprocess.run(args, check=True, stdout=subprocess.DEVNULL)
+    require(
+        json.loads((dest / "processed-hdl.json").read_bytes()) == proof,
+        "selected source commit does not reproduce routed RTL",
+    )
+    return commit
+
+
 def main():
     p = argparse.ArgumentParser(description=__doc__)
     for flag in ("parent", "project", "arm", "output"):
         p.add_argument("--" + flag, required=True, type=Path)
     p.add_argument("--gcc", required=True)
+    p.add_argument(
+        "--source",
+        default="HEAD",
+        help="local firmware Git revision that reproduces the routed RTL",
+    )
     a = p.parse_args()
     parent = a.parent.read_bytes()
     require(sha(parent) == PARENT, "expected exact published v0.69 physical 1R1T FIT")
@@ -174,11 +231,22 @@ def main():
         and sha(library.read_bytes()) == arm["libiio_sha256"],
         "ARM build manifest mismatch",
     )
-    import tempfile
-
     with tempfile.TemporaryDirectory() as td:
-        reader = Path(td) / "bit-rx"
-        compile_reader(a.gcc, reader)
+        work = Path(td)
+        commit = verify_source(a.source, proof, work)
+        reader = work / "bit-rx"
+        subprocess.run(
+            [
+                sys.executable,
+                "-B",
+                work / "scripts/processed_scan/build/reader.py",
+                "--gcc",
+                a.gcc,
+                "--output",
+                reader,
+            ],
+            check=True,
+        )
         scan.v064.legacy.check_elf(reader)
         reader_data = reader.read_bytes()
     version = "v0.69-scn1-ram-" + sha(bit)[:12]
@@ -203,9 +271,7 @@ def main():
         "abi": 3,
         "variant": "1r1t",
         "libiio_source": arm["libiio"],
-        "firmware_source": subprocess.check_output(
-            ["git", "-C", ROOT, "rev-parse", "HEAD"], text=True
-        ).strip(),
+        "firmware_source": commit,
         "xyz_reader_sha256": files[xyz.READER],
         "xyz_configure_sha256": files[xyz.CONFIGURE],
         "parent_fit_sha256": PARENT,
