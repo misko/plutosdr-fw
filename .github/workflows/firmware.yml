@@ -47,6 +47,7 @@ jobs:
           python3 -m unittest discover -s scripts/v065 -v
           python3 -m unittest discover -s scripts/v067 -v
           python3 -m unittest discover -s scripts/v068 -v
+          python3 -m unittest discover -s scripts/rx1_scan_xyz -v
 
   radio-hardware-oracles:
     name: radio hardware offline oracles

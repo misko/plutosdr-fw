@@ -44,8 +44,11 @@ class Release:
     baseline_fit_bytes: int
     baseline_fit_sha256: str
     baseline_single: bool
-    verify_plans: Callable
+    verify_plans: Callable | None
     extra_artifact_fields: tuple = ()
+    target_single: bool = False
+    artifact_reader: Callable | None = None
+    qualification_proof: Callable | None = None
 
 
 V067 = Release(pack, "plutosdr-fw.variable-scan-artifact/v1", 7,
@@ -58,6 +61,8 @@ def read(path):
 
 
 def artifact(directory, release=V067):
+    if release.artifact_reader:
+        return release.artifact_reader(directory)
     package = release.package
     record = read(directory / "artifact.json")
     image = directory / (package.STEM + ".dfu")
@@ -107,23 +112,31 @@ def verify_ram_boot(root, binding, release=V067):
             "incomplete RAM return")
     before, after = read(evidence / "before.json"), read(evidence / "after.json")
     ram.require_preserved(before, after)
+    if release.target_single:
+        require(before["firmware"] == release.baseline and before["physical_2r2t"] == "1"
+                and after["rx_selector"] == "00000001" and after["tx_selector"] == "00000002",
+                "unexpected source or returned physical radio configuration")
     require(after["serial"] == ram.SERIAL and after["firmware"] == release.package.VERSION
-            and after["physical_2r2t"] == "1"
+            and after["physical_2r2t"] == ("0" if release.target_single else "1")
             and all(after[key] == binding[key] for key in ("iiod_sha256", "libiio_sha256"))
             and read(evidence / "lan-after.json") == after, "unverified RAM USB/LAN return")
     return before, after
 
 
 def verify_qualification(root, binding, release=V067):
-    verify_ram_boot(root, binding, release)
+    boot = verify_ram_boot(root, binding, release)
     q = read(root / "ram-qualification.json")
     require(q["schema"] == release.qualification_schema and q["phase"] == "ram"
             and q["serial"] == ram.SERIAL and q["firmware"] == release.package.VERSION
             and all(q[key] == binding[key] for key in ("dfu_sha256", "fit_sha256"))
-            and all(q.get(key) is True for key in ("verified", "legacy_verified", "restored",
-                                                    "tones_verified", "archived_iq_regraded")),
+            and q.get("verified") is True and q.get("restored") is True,
             "incomplete or mismatched RAM qualification")
-    release.verify_plans(q["plans"])
+    if release.qualification_proof:
+        release.qualification_proof(q, boot[1])
+    else:
+        require(all(q.get(key) is True for key in ("legacy_verified", "tones_verified", "archived_iq_regraded")),
+                "incomplete RAM qualification")
+        release.verify_plans(q["plans"])
     require(q["evidence_sha256"], "missing evidence hashes")
     for relative, digest in q["evidence_sha256"].items():
         path = (root / relative).resolve()
@@ -149,7 +162,9 @@ def register(ppu, binding, image, flash, release=V067):
     profile = replace(base, policy=policy, persistent_allowed=flash, metadata_abi=3,
                       source_iio_layout=(ppu.SINGLE_RX_TX_CAPABLE_LAYOUT if flash and release.baseline_single
                                          else ppu.PAIRED_RX_TX_CAPABLE_LAYOUT),
-                      return_iio_layout=ppu.PAIRED_RX_TX_CAPABLE_LAYOUT, allowed_before_firmwares=(release.baseline,))
+                      return_iio_layout=(ppu.SINGLE_RX_TX_CAPABLE_LAYOUT if release.target_single
+                                         else ppu.PAIRED_RX_TX_CAPABLE_LAYOUT),
+                      allowed_before_firmwares=(release.baseline,))
     ppu.STANDALONE_FLASH_PROFILES[profile_id] = profile
     return profile_id, profile
 
@@ -217,7 +232,7 @@ def ram_boot(args, ppu, pid, profile, binding, image, password, pin, evidence, r
                                            receipt_directory=evidence / "receipts", timeout_s=150)
     ram.save(evidence / ("result.json" if result.outcome == "success" else "interrupted.json"), asdict(result))
     require(result.outcome == "success", "RAM transfer interrupted; inspect PPU receipt before resuming")
-    after, _ = returned(ppu, profile, password, pin, evidence, before, release.package.VERSION, False)
+    after, _ = returned(ppu, profile, password, pin, evidence, before, release.package.VERSION, release.target_single)
     ram.require_preserved(before, after)
     verify_ram_boot(args.hardware_root, binding, release)
 
@@ -229,7 +244,7 @@ def qspi_hash(transport, size):
 
 def return_to_stock(args, ppu, profile, binding, password, pin, evidence, release=V067):
     before, candidate = verify_ram_boot(args.hardware_root, binding, release)
-    lan, now = runtime_pair(ppu, profile, password, pin, evidence, release.package.VERSION, False)
+    lan, now = runtime_pair(ppu, profile, password, pin, evidence, release.package.VERSION, release.target_single)
     require(now == candidate and qspi_hash(lan, release.baseline_fit_bytes) == release.baseline_fit_sha256,
             "RAM source or persistent baseline FIT differs")
     if not args.execute:
@@ -275,7 +290,7 @@ def flash(args, ppu, pid, profile, binding, image, password, pin, evidence, rele
                                        host_key_rotator=rotate, return_timeout_s=180)
     ram.save(evidence / "result.json", asdict(result))
     require(result.outcome == "success", "inspect PPU flash receipt and reconcile any dispatched update")
-    after, usb = returned(ppu, profile, password, pin, evidence, before, release.package.VERSION, False)
+    after, usb = returned(ppu, profile, password, pin, evidence, before, release.package.VERSION, release.target_single)
     require(all(after[k] == before[k] for k in ("mtd0_sha256", "mtd2_sha256", "root_model", "serial", *ram.ENVIRONMENT))
             and before["boot_id"] != after["boot_id"] and before["mtd3_sha256"] != after["mtd3_sha256"]
             and all(after[k] == binding[k] for k in ("iiod_sha256", "libiio_sha256"))
@@ -284,14 +299,14 @@ def flash(args, ppu, pid, profile, binding, image, password, pin, evidence, rele
             "U-Boot environment differs beyond fit_size")
     ram.save(evidence / "attestation.json", {"firmware": release.package.VERSION, "serial": ram.SERIAL,
              "fit_sha256": binding["fit_sha256"], "persistent_qspi_fit_verified": True,
-             "physical_2r2t": True, "protected_regions_verified": True, "usb_lan_verified": True})
+             "physical_2r2t": not release.target_single, "protected_regions_verified": True, "usb_lan_verified": True})
 
 
 def require_postflight_fields(fields, boot_id, fit_sha, release=V067):
     require(fields["serial"] == ram.SERIAL and fields["boot_id"] == boot_id
             and fields["firmware"] == release.package.VERSION and fields["fit_sha256"] == fit_sha,
             "postflight identity or FIT differs")
-    require([float(value) for value in fields["tx_hardwaregain_db"].split(",")] == [-80, -80]
+    require([float(value) for value in fields["tx_hardwaregain_db"].split(",")] == [-80] * (1 if release.target_single else 2)
             and fields["tx_lo_powerdown"] == "1", "postflight TX settings differ")
 
 
@@ -305,9 +320,9 @@ def postflight(args, ppu, profile, binding, password, pin, evidence, release=V06
     baseline = read(snapshot) if snapshot.is_file() else read(args.hardware_root / "preflight/before.json")["paused_automation"]
     require(bench.automation_state() == baseline, "automation differs from preflight")
     require(expected["serial"] == ram.SERIAL and expected["firmware"] == release.package.VERSION
-            and expected["physical_2r2t"] == "1", "unexpected persistent identity")
+            and expected["physical_2r2t"] == ("0" if release.target_single else "1"), "unexpected persistent identity")
     enrollment, usb = ram.enroll_usb(ppu, profile, password, evidence / "usb.known_hosts",
-                                     firmware=release.package.VERSION, single=False)
+                                     firmware=release.package.VERSION, single=release.target_single)
     ram.save(evidence / "usb-enrollment.json", enrollment)
     lan = ppu.BoundSshBootstrapTransport(interface=None, host=ram.HOST, password=password, known_hosts_file=pin)
     reports = {}
@@ -315,7 +330,7 @@ def postflight(args, ppu, profile, binding, password, pin, evidence, release=V06
         output = endpoint.run(f"sh -s -- {ram.SERIAL} {binding['fit_bytes']}",
                               stdin=ppu._REMOTE_RECONCILE_SCRIPT, timeout_s=120)
         fields = ppu._parse_reconciliation_report(output)
-        ppu._require_remote_tx_safe(fields, ppu.PAIRED_RX_TX_CAPABLE_LAYOUT)
+        ppu._require_remote_tx_safe(fields, profile.return_iio_layout)
         require_postflight_fields(fields, expected["boot_id"], binding["fit_sha256"], release)
         reports[name] = fields
     require(reports["USB"] == reports["LAN"], "USB and LAN postflight reports differ")
