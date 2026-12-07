@@ -195,6 +195,21 @@ def verify_source(ref, proof, work):
     ):
         if proof[key]:
             args.append(flag)
+    tandem = "hdl-tandem/tandem_agc_axi.v"
+    if tandem in proof["sha256"]:
+        (dest / tandem).parent.mkdir()
+        (dest / tandem).write_bytes(
+            subprocess.check_output(
+                [
+                    "git",
+                    "-C",
+                    ROOT,
+                    "show",
+                    "6daeac5f75e23e2c339851863404e52a1c1e27f1:" + tandem,
+                ]
+            )
+        )
+        args.append("--fixed-gain")
     subprocess.run(args, check=True, stdout=subprocess.DEVNULL)
     require(
         json.loads((dest / "processed-hdl.json").read_bytes()) == proof,
@@ -302,6 +317,7 @@ def main():
         "hdl": proof,
         "timing_ns": margins,
         "routed_design": audit,
+        "paired_gain_actuator": "hdl-tandem/tandem_agc_axi.v" not in proof["sha256"],
         "kernel_sha256": sha(nodes[scan.KERNEL]["data"]),
         "table_rows": 96,
         "words_per_row": 32,

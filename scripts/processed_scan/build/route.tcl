@@ -40,6 +40,11 @@ if {[file exists $root/adi-single]} {
     reset_run $adi
     run_checked $adi
 }
+if {[file exists $root/fixed-gain]} {
+    set gain system_i_tandem_agc_0_synth_1
+    reset_run $gain
+    run_checked $gain
+}
 run_checked $detector
 run_checked synth_1
 run_checked impl_1 write_bitstream

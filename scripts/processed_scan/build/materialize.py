@@ -22,7 +22,9 @@ def expanded(path, headers):
     )
 
 
-def materialize(dest, readers, adi_single=False, compact=False, fdd_only=False):
+def materialize(
+    dest, readers, adi_single=False, compact=False, fdd_only=False, fixed_gain=False
+):
     use_id = "id" in readers
     use_edge = "edge" in readers
     # Verify the complete baseline even for local experiments that reuse a checkpoint.
@@ -92,10 +94,20 @@ def materialize(dest, readers, adi_single=False, compact=False, fdd_only=False):
             )
         )
         (dest / "native-fdd").touch(exist_ok=False)
+    if fixed_gain:
+        if not fdd_only:
+            raise ValueError("fixed paired gain requires the native FDD profile")
+        from fixed_gain import modify
+
+        modify(dest)
+        (dest / "fixed-gain").touch(exist_ok=False)
     manifest = {
         str(p.relative_to(dest)): hashlib.sha256(p.read_bytes()).hexdigest()
         for p in sorted(list((dest / "core").glob("*.v")) + [module])
     }
+    if fixed_gain:
+        key = "hdl-tandem/tandem_agc_axi.v"
+        manifest[key] = hashlib.sha256((dest / key).read_bytes()).hexdigest()
     (dest / "processed-hdl.json").write_text(
         json.dumps(
             {
@@ -138,6 +150,11 @@ if __name__ == "__main__":
         action="store_true",
         help="omit the transceiver-internal TDD, retain the board AXI TDD",
     )
+    ap.add_argument(
+        "--fixed-gain",
+        action="store_true",
+        help="omit the physically unavailable paired gain actuator",
+    )
     opts = ap.parse_args()
     if "xyz" not in opts.readers:
         ap.error("the standard XYZ reader is required")
@@ -147,4 +164,5 @@ if __name__ == "__main__":
         opts.adi_single,
         opts.compact_rom,
         opts.native_fdd,
+        opts.fixed_gain,
     )
