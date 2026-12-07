@@ -1,0 +1,95 @@
+{
+  "sample_rate": 60000000,
+  "samples_per_frame": 1056,
+  "receiver_revision": "235867674c643113921ddf0fee322d9e83679956",
+  "original_iq_sha256": "c69e82022d45173cdcaf1a5fdc8a2b864e2d61e85ae819af54b16002044adae3",
+  "ledger_sha256": "f241d2d801ab3d16c2dd0d04c5e6dac9c482302b7cd68d26afb8322a23d2915e",
+  "fullband_word_sha256": "36c5703361effa6bfbb0e950073cc3e1062c5544d206e2394f778beafcce98a4",
+  "projected_sha256": "56d1688777b763150f0cead702525c2561feaa7f1df156e7d5e6c3c6039e9597",
+  "continuous_projection_sha256": "dac20ebe1170df243b0f814bd53a821422a75c3a6ff9c679fce7ea705f34ed65",
+  "logical_center_bin": -71,
+  "channel2_if_hz": 1308476562.5,
+  "ci16_scale": 0.3907918334007263,
+  "rows": [
+    {
+      "start": 30000,
+      "cfo_hz": -171255,
+      "code5_marker_low15": 31848,
+      "fullsamp_d24": 31848,
+      "reference_id": 31848,
+      "min_abs_d24_cosine": 0.92603
+    },
+    {
+      "start": 430001,
+      "cfo_hz": -173132,
+      "code5_marker_low15": 31848,
+      "fullsamp_d24": 31848,
+      "reference_id": 31848,
+      "min_abs_d24_cosine": 0.93743
+    },
+    {
+      "start": 750002,
+      "cfo_hz": -170934,
+      "code5_marker_low15": 31848,
+      "fullsamp_d24": 31848,
+      "reference_id": 31848,
+      "min_abs_d24_cosine": 0.94584
+    },
+    {
+      "start": 1070002,
+      "cfo_hz": -173534,
+      "code5_marker_low15": 31848,
+      "fullsamp_d24": 31848,
+      "reference_id": 31848,
+      "min_abs_d24_cosine": 0.87447
+    },
+    {
+      "start": 1390003,
+      "cfo_hz": -168944,
+      "code5_marker_low15": 31848,
+      "fullsamp_d24": 31848,
+      "reference_id": 31848,
+      "min_abs_d24_cosine": 0.81282
+    },
+    {
+      "start": 1710001,
+      "cfo_hz": -173335,
+      "code5_marker_low15": 31848,
+      "fullsamp_d24": 31848,
+      "reference_id": 31848,
+      "min_abs_d24_cosine": 0.91132
+    },
+    {
+      "start": 2030002,
+      "cfo_hz": -170831,
+      "code5_marker_low15": 31848,
+      "fullsamp_d24": 31848,
+      "reference_id": 31848,
+      "min_abs_d24_cosine": 0.96705
+    },
+    {
+      "start": 2350002,
+      "cfo_hz": -171214,
+      "code5_marker_low15": 31848,
+      "fullsamp_d24": 31848,
+      "reference_id": 31848,
+      "min_abs_d24_cosine": 0.94134
+    },
+    {
+      "start": 2670001,
+      "cfo_hz": -171770,
+      "code5_marker_low15": 31848,
+      "fullsamp_d24": 31848,
+      "reference_id": 31848,
+      "min_abs_d24_cosine": 0.89768
+    },
+    {
+      "start": 2990002,
+      "cfo_hz": -171494,
+      "code5_marker_low15": 31848,
+      "fullsamp_d24": 31848,
+      "reference_id": 31848,
+      "min_abs_d24_cosine": 0.91963
+    }
+  ]
+}

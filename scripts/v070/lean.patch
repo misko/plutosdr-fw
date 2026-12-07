@@ -1,0 +1,217 @@
+--- a/core/xyz_bit_decide.v
++++ b/core/xyz_bit_decide.v
+@@ -1,11 +1,11 @@
+ // FULLSAMP07 D24 receiver. One transaction consists of the three geometrically
+ // corrected, unnormalised 256-point FFTs at the qualified 60 MS/s tuning.
+ // All state, including the preamble fit and the two medians, is per frame.
+-module xyz_bit_decide (
++module xyz_bit_decide #(parameter PACK_RESULT_WORDS=0) (
+   input clk, rst, start, input signed [31:0] cfo_hz,
+   input bin_valid, input [1:0] bin_symbol, input [7:0] bin_index,
+   input signed [23:0] bin_i, bin_q,
+-  output reg done, output [63:0] x_bits,x_mask,y_bits,y_mask,z_bits,z_mask
++  output reg done, output [63:0] x_bits,x_mask,y_bits,y_mask,z_bits,z_mask, input [3:0] read_index, output [31:0] result
+ );
+   localparam IDLE=0, LOAD=1, PRE_ADDR=2, PRE_CALC=3, PRE_SAVE=4,
+     WIN_INIT=5, WIN_START=6, WIN_PRIME=7, WIN_ADD=8, AVG_A=9, AVG_B=10,
+@@ -190,9 +190,53 @@
+   (* ram_style="block" *) reg [65:0] score_mem[0:255];
+   reg [65:0] score;
+   always @(posedge clk) score<=score_mem[k];
++  genvar lane;
++  generate if(PACK_RESULT_WORDS) begin : packed_result
++  // One result bit and mask arrive at each nonzero geometry site. The ABI
++  // reads one 32-bit word per bus cycle. Store all 12 words as one addressable
++  // 12-deep shift register per output bit rather than 384 parallel FFs.
++  reg [4:0] field_lane;
++  reg mask_pending, held_mask, fields_complete;
++  wire value_push=state==OUT_BIT && site!=0 && !rst && !start;
++  wire mask_push=mask_pending && !rst && !start;
++  wire serial_bit=mask_push ? held_mask : (qualified && score[64]);
++  reg [3:0] tap_index;
++  always @* case(read_index)
++    0:tap_index=11; 1:tap_index=9; 2:tap_index=10; 3:tap_index=8;
++    4:tap_index=7; 5:tap_index=5; 6:tap_index=6; 7:tap_index=4;
++    8:tap_index=3; 9:tap_index=1; 10:tap_index=2; 11:tap_index=0;
++    default:tap_index=0;
++  endcase
++  for(lane=0;lane<32;lane=lane+1) begin : result_lane
++    (* shreg_extract="yes" *) reg [11:0] history;
++    always @(posedge clk)
++      if(field_lane==lane && (value_push || mask_push)) history<={history[10:0],serial_bit};
++    assign result[lane]=fields_complete && read_index<12 && history[tap_index];
++  end
++  always @(posedge clk) begin
++    if(rst || start) begin
++      field_lane<=0;mask_pending<=0;fields_complete<=0;
++    end else begin
++      mask_pending<=value_push;
++      if(value_push) held_mask<=qualified;
++      if(mask_push) field_lane<=field_lane+1'b1;
++      if(state==OUT_BIT) fields_complete<=1;
++    end
++  end
++    assign {x_bits,x_mask,y_bits,y_mask,z_bits,z_mask}=384'd0;
++  end else begin : parallel_result
+   reg [191:0] values, masks;
+   assign {z_bits,y_bits,x_bits}=values;
+   assign {z_mask,y_mask,x_mask}=masks;
++
++    assign result=32'd0;
++    always @(posedge clk) begin
++      if(rst || start) begin values<=0; masks<=0; end
++      else if(state==OUT_BIT && site!=0) begin
++        masks<={qualified,masks[191:1]}; values<={qualified&&score[64],values[191:1]};
++      end
++    end
++  end endgenerate
+   reg [31:0] frame_median_j,frame_median_s;
+   wire qualified=covered_now && score[65] && ratio_both;
+ 
+@@ -239,9 +283,9 @@
+   end
+   always @(posedge clk) begin
+     done<=0; med_finish<=0;
+-    if(rst) begin state<=IDLE;values<=0;masks<=0;end
++    if(rst) begin state<=IDLE;end
+     else if(start) begin
+-      state<=LOAD;peak<=0;values<=0;masks<=0;
++      state<=LOAD;peak<=0;
+       // k=0 is physical carrier -57 at -30,052,563.5 Hz relative to this IF.
+       offset<=($signed({{2{cfo_hz[31]}},cfo_hz})<<<1)-34'sd60105127;
+       band_lo<=255;band_hi<=0;n_i<=0;n_q<=0;den<=0;
+@@ -388,7 +432,6 @@
+         end
+       end
+       OUT_BIT: begin
+-        if(site!=0) begin masks<={qualified,masks[191:1]};values<={qualified&&score[64],values[191:1]};end
+         if(k==255) state<=EMIT;else begin k<=k+1'b1;state<=OUT_ADDR;end
+       end
+       EMIT: begin done<=1;state<=IDLE;end
+--- a/wrapper/sync_recorder_axi.v
++++ b/wrapper/sync_recorder_axi.v
+@@ -265,7 +265,7 @@
+     wire [1:0] bin_symbol;
+     wire [7:0] bin_index;
+     wire signed [23:0] bin_i, bin_q;
+-    wire [63:0] x, xm, y, ym, z, zm;
++    wire [31:0] xyz_result_word;
+     wire [14:0] code, code_mask;
+     wire [15:0] d24, d24_mask;
+     wire marker;
+@@ -290,10 +290,9 @@
+     xyz_fft_frontend fft(.clk(clk), .rst(rst || !gate || edge_mode), .id_mode(id),
+         .sample_valid(out_valid && in_flight), .sample_index(out_index), .sample_i(out_i), .sample_q(out_q),
+         .bin_valid(bin_valid), .bin_symbol(bin_symbol), .bin_index(bin_index), .bin_i(bin_i), .bin_q(bin_q));
+-    xyz_bit_decide decide(.clk(clk), .rst(rst || !gate || edge_mode || id), .start(accept && !id && !edge_mode),
++    xyz_bit_decide #(.PACK_RESULT_WORDS(1)) decide(.clk(clk), .rst(rst || !gate || edge_mode || id), .start(accept && !id && !edge_mode),
+         .cfo_hz(sync_cfo), .bin_valid(bin_valid), .bin_symbol(bin_symbol), .bin_index(bin_index),
+-        .bin_i(bin_i), .bin_q(bin_q), .done(xyz_done), .x_bits(x), .x_mask(xm), .y_bits(y),
+-        .y_mask(ym), .z_bits(z), .z_mask(zm));
++        .bin_i(bin_i), .bin_q(bin_q), .done(xyz_done), .read_index(word_index[3:0]-4'd4), .result(xyz_result_word));
+     generate if (HAS_ID) begin : with_id
+         id_d24_decode decode(.clk(clk), .rst(rst || !gate || !id), .frame_start(accept && id),
+             .frame_ok(accept && id), .bin_valid(bin_valid), .bin_symbol(bin_symbol), .bin_index(bin_index),
+@@ -351,7 +350,6 @@
+         exact <= exact_score;
+         control <= control_score;
+     end
+-    wire [383:0] xyz_fields={zm,z,ym,y,xm,x};
+     wire [1:0] lock_flags=edge_mode ? {first_lock,1'b1} : {acquired[30],acquired[31]};
+     wire measured=edge_mode ? period_valid : native_measured;
+     always @* begin
+@@ -372,7 +370,7 @@
+                     7: word=marker && |d24_mask ? 32'h00010001 : 0;
+                     default: word=0;
+                 endcase
+-                else word=xyz_fields[32*(word_index-4)+:32];
++                else word=xyz_result_word;
+             end
+             16: word=measured ? 32'hf9 : 32'hc1;
+             17: word={30'd0,lock_flags};
+@@ -2981,7 +2979,10 @@
+     (* use_dsp="yes", keep="true" *) reg signed [23:0] product;
+     always @(posedge clk) product <= lhs * rhs;
+     (* use_dsp="no" *) reg signed [23:0] partial;
+-    (* use_dsp="no" *) reg signed [24:0] real_product, imag_product;
++    wire subtract_term = step==5;
++    wire signed [24:0] add_operand = {product[23],product} ^ {25{subtract_term}};
++    (* use_dsp="no" *) wire signed [24:0] term = $signed({partial[23],partial}) + add_operand + subtract_term;
++    reg signed [15:0] scaled_term;
+ 
+     // Three RAMB36 tiles on a 7-series part in 4096 x 9 mode.
+     (* ram_style="block" *) reg [25:0] folded[0:3332];
+@@ -2996,15 +2997,18 @@
+     end
+     function [12:0] sum_saturated;
+         input signed [12:0] old_value;
+-        input signed [24:0] new_value;
++        input signed [15:0] new_value;
+         reg signed [16:0] sum;
+         begin
+-            sum = $signed(old_value) + ($signed(new_value) >>> 9);
++            sum = $signed(old_value) + $signed(new_value);
+             if (sum > 4095) sum_saturated = 13'h0fff;
+             else if (sum < -4096) sum_saturated = 13'h1000;
+             else sum_saturated = sum[12:0];
+         end
+     endfunction
++
++    wire signed [12:0] stored_component = step==4 ? ram_q[25:13] : ram_q[12:0];
++    wire [12:0] updated_component = sum_saturated(clear_point ? 13'sd0 : stored_component, scaled_term);
+ 
+     (* rom_style="distributed" *) reg [13:0] kernel[0:127];
+     initial begin
+@@ -3147,20 +3151,18 @@
+     reg [1:0] addr_rot, data_rot;
+     wire [12:0] unwrapped_addr = {1'b0,coeff_bin} + {1'b0,coeff[11:0]};
+     wire signed [12:0] cell_re = ram_q[25:13], cell_im = ram_q[12:0];
+-    reg signed [13:0] rotated_re,rotated_im;
+-    always @* case (data_rot)
+-        0: begin rotated_re=cell_re;  rotated_im=cell_im; end
+-        1: begin rotated_re=cell_im;  rotated_im=-$signed({cell_re[12],cell_re}); end
+-        2: begin rotated_re=-$signed({cell_re[12],cell_re}); rotated_im=-$signed({cell_im[12],cell_im}); end
+-        3: begin rotated_re=-$signed({cell_im[12],cell_im}); rotated_im=cell_re; end
+-    endcase
++    wire signed [12:0] chosen_re = data_rot[0] ? cell_im : cell_re;
++    wire signed [12:0] chosen_im = data_rot[0] ? cell_re : cell_im;
++    wire flip_re=data_rot[1], flip_im=data_rot[1]^data_rot[0];
++    wire [20:0] rotated_re={{8{chosen_re[12]}},chosen_re} ^ {21{flip_re}};
++    wire [20:0] rotated_im={{8{chosen_im[12]}},chosen_im} ^ {21{flip_im}};
+     reg signed [20:0] acc_re, acc_im;
+     wire [20:0] abs_re = acc_re[20] ? -acc_re : acc_re;
+     wire [20:0] abs_im = acc_im[20] ? -acc_im : acc_im;
+     reg [20:0] magnitude, peak, other;
+     reg [32:0] total;
+     reg [20:0] background;
+-    wire [11:0] bin_distance = bin>=peak_bin ? bin-peak_bin : peak_bin-bin;
++    wire [11:0] bin_distance = bin-peak_bin;
+     wire separate = bin_distance>3 && bin_distance<3330;
+     function [16:0] native_phase;
+         input [11:0] index;
+@@ -3200,12 +3202,10 @@
+             if (step!=0) begin
+                 step<=step+1'b1;
+                 case (step)
+-                    2,4: partial<=product;
+-                    3: real_product<=$signed(partial)+$signed(product);
+-                    5: imag_product<=$signed(partial)-$signed(product);
+-                    6: write_data<={
+-                        sum_saturated(clear_point ? 13'sd0 : $signed(ram_q[25:13]),real_product),
+-                        sum_saturated(clear_point ? 13'sd0 : $signed(ram_q[12:0]),imag_product)};
++                    2: partial<=product;
++                    3,5: scaled_term<=term[24:9];
++                    4: begin partial<=product; write_data[25:13]<=updated_component; end
++                    6: write_data[12:0]<=updated_component;
+                     7: if (final_point) begin
+                         state<=START; groups<=groups+1'b1;
+                     end
+@@ -3224,7 +3224,7 @@
+             data_valid<=addr_valid;
+             data_rot<=addr_rot; data_last<=addr_last;
+             if (data_valid) begin
+-                acc_re<=acc_re+rotated_re; acc_im<=acc_im+rotated_im;
++                acc_re<=acc_re+rotated_re+flip_re; acc_im<=acc_im+rotated_im+flip_im;
+                 if (data_last) state<=MAG;
+             end
+             case (state)

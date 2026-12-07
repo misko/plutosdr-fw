@@ -1,0 +1,36 @@
+#!/bin/sh
+# The board detector selects the FIT revision before it invokes adi_loadvals.
+# The optional prefix follows that revision's paired-config property. Older
+# FITs have no such property and continue through the original fixups.
+set -eu
+prefix='fdt addr ${fit_load_address}; if fdt get value spf_v070_cfg /configurations/${fit_config} spf,paired-config; then setenv fit_config ${spf_v070_cfg}; setenv spf_v070_cfg; setenv mode 2r2t; fi; '
+die() { echo "$*" >&2; exit 1; }
+current=$(tr -d '\000' < /proc/device-tree/chosen/spf,topology)
+case "$current" in 1r1t|2r2t) ;; *) die 'Missing unified firmware device tree';; esac
+exec 9>/run/lock/pluto-topology.lock
+flock -x 9 || die 'Cannot lock boot settings'
+loader=$(fw_printenv -n adi_loadvals) || die 'Cannot read installed ADI boot fixups'
+case "$loader" in
+    "$prefix"*) original=${loader#"$prefix"}; next=2r2t;;
+    *) original=$loader; next=1r1t;;
+esac
+case "$original" in *'fdt get '*'/configurations/'*'adi_loadvals_pluto'*) ;; *) die 'Unrecognized ADI boot fixups';; esac
+case "${1:-status}" in
+    status) test "$#" -le 1 || die 'usage: pluto-topology status'
+            printf 'active=%s\nnext=%s\n' "$current" "$next";;
+    select)
+        test "$#" -eq 2 || die 'usage: pluto-topology select 1r1t|2r2t'
+        case "$2" in
+            1r1t) wanted=$original;;
+            2r2t) test -e /proc/device-tree/chosen/spf,paired-available || die 'Dual RX is unavailable on this board revision'
+                  case "$(fw_printenv -n attr_val 2>/dev/null || :)" in ad9364) die 'Dual RX requires an AD9361-capable configuration';; esac
+                  wanted=$prefix$original;;
+            *) die 'unknown topology';;
+        esac
+        if test "$loader" != "$wanted"; then
+            fw_setenv adi_loadvals "$wanted"
+            test "$(fw_printenv -n adi_loadvals)" = "$wanted" || die 'Boot fixup readback failed'
+        fi
+        printf 'active=%s\nnext=%s\n' "$current" "$2";;
+    *) die 'usage: pluto-topology status | select 1r1t|2r2t';;
+esac

@@ -1,0 +1,8 @@
+#!/bin/sh
+set -eu
+mode=$(tr -d '\000' < /proc/device-tree/chosen/spf,topology)
+if [ "$mode" != 1r1t ]; then
+    echo 'bit-rx requires the 1r1t FPGA topology' >&2
+    exit 95
+fi
+exec /usr/lib/bit-rx-scn1 "$@"
