@@ -13,6 +13,8 @@ The released v0.69 image has fixed-tuning FPGA XYZ and the 10 MS/s IQ scanner. T
 
 For channels 1–8 under the 9.75 GHz LNB plan, add `(channel - 2) × 250,000,000 Hz` to the corresponding channel-2 IF. One ID visit can return both ID results. Each other view has its own tuning. A confidence-mask bit of zero marks an undecided bit. Use the marker-confirmation flag with Code 5 and keep the two ID reader names with their results.
 
+[Development-radio measurements and limitations](QUALIFICATION.md)
+
 ## Run and inspect
 
 Use the companion PPU CLI. The following plan interleaves all four views on channel 2 and repeats the full sequence twice. Each entry specifies a channel, a reader and milliseconds of valid dwell. The 20 ms settling guard is additional. A plan admits 1–48 ordered targets, 20–100 ms per target and at most 256 visits in total. Duplicate targets can use different dwell times.
@@ -27,7 +29,7 @@ pluto scan processed-verify /tmp/pluto-scan
 
 The radio calibrates and recalls RX Fast Lock profiles. A native sample counter timestamps profile load, recall, decoder arm, and coverage end. The FPGA starts fresh for each visit. The host sends one RUN per scan and downloads a bounded binary spool. In the archive, inspect `records.jsonl` alongside the plan, configuration and restoration receipts. The terminal record and the per-visit counts distinguish covered quiet intervals, incomplete captures and dropped results. Per-frame host commands and raw RX downloads are unnecessary.
 
-The timing fields use native samples. A signed CFO includes the transmit and receive references. Where the interval metric is valid, compute stretch in ppm as `1e6 * (period_q16 / (80000 * 65536) - 1)`. Use the lock/reacquisition flags and slip sign when associating successive rows. A zero confidence mask or an absent metric cannot support a positive measurement. The edge detector uses a small Qin-template correlation and a rotated-template control with a coherence test and frequency refinement. The calibrated CPU reference remains useful for comparison. [ID reader](id/README.md) · [Edge estimator and reproducible vectors](edge/README.md) · [FPGA recorder and RAM build](recorder/README.md)
+The timing fields use native samples. A signed CFO includes the transmit and receive references. Where the interval metric is valid, compute stretch in ppm as `1e6 * (period_q16 / (80000 * 65536) - 1)`. Use the lock/reacquisition flags and slip sign when associating successive rows. An unset confidence bit marks an undecided bit. SNR and absolute power are null in this implementation. Compare qualified values only on the intersection of their masks. A full-mask 64-bit X, Y and Z triple must come from one observation to represent one complete frame. The edge detector uses a small Qin-template correlation and a rotated-template control with a coherence test and frequency refinement. The calibrated CPU reference remains useful for comparison. [ID reader](id/README.md) · [Edge estimator and reproducible vectors](edge/README.md) · [FPGA recorder and RAM build](recorder/README.md)
 
 ## Build inputs
 

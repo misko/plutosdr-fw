@@ -30,9 +30,12 @@ python3 -B "$builder/stage.py" "$base" "$project"
 python3 -B "$builder/materialize.py" "$project" --adi-single --native-fdd --compact-rom
 python3 -B scripts/v066/tests/check.py "$project/core"
 "$builder/route.sh" "$project" >"$project/route.log" 2>&1
+arm_out=$campaign/new-arm
+sdk=/home/mouse9911/gits/plutosdr-fw/buildroot/output/host
+bash scripts/processed_scan/build-arm.sh /path/to/pinned/libiio "$sdk" "$arm_out"
 parent=/home/mouse9911/.codex/worktrees/rx1-scan-xyz/firmware/build/rx1-scan-xyz/v069-release/plutoplus-spf-rx1-scan-xyz-v069-1r1t-pluto.itb
 python3 -B "$builder/package.py" --parent "$parent" --project "$project" \
-    --arm "$campaign/arm" --gcc /home/mouse9911/gits/plutosdr-fw/buildroot/output/host/bin/arm-linux-gnueabihf-gcc \
+    --arm "$arm_out" --gcc "$sdk/bin/arm-linux-gnueabihf-gcc" \
     --output "$campaign/new-ram-image"
 ```
 
