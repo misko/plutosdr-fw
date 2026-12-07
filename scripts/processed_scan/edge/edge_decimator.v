@@ -5,8 +5,9 @@ module edge_decimator(
     input [63:0] sample_count, output reg out_valid,
     output reg signed [23:0] out_i, out_q, output reg [63:0] out_count
 );
-    reg signed [23:0] i1,i2,i3,q1,q2,q3;
-    reg signed [23:0] di1,di2,di3,dq1,dq2,dq3,ci1,ci2,cq1,cq2;
+    (* use_dsp = "yes" *) reg signed [23:0] i1,i2,i3,q1,q2,q3;
+    reg signed [23:0] di1,di2,di3,dq1,dq2,dq3;
+    (* use_dsp = "yes" *) reg signed [23:0] ci1,ci2,cq1,cq2;
     reg [3:0] phase;
     reg [2:0] pipe;
     reg [1:0] warm;
