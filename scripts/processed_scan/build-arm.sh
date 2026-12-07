@@ -10,7 +10,7 @@ sdk=$(realpath "$2")
 mkdir -p "$3"
 out=$(realpath "$3")
 repo=$(cd "$(dirname "$0")/../.." && pwd)
-pin=2f298eec5da122ec2a749098250c0898cd0ab334
+pin=2f06f2ae58177bdba94f51157eb0329de582076b
 if [[ "$(git -C "$lib" rev-parse HEAD)" != "$pin" || -n "$(git -C "$lib" status --porcelain)" ]]; then
     echo "Expected clean libiio source at $pin" >&2
     exit 1
