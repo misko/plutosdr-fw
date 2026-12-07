@@ -79,10 +79,14 @@ def host_reference(reports):
     }
 
 
-def replay(out, name, side):
-    result = subprocess.run([out / "verilator/Vedge_receiver", side, out / f"{name}.iq"],
+def replay(out, name, side, limit=None):
+    command = [out / "verilator/Vedge_receiver", side, out / f"{name}.iq"]
+    if limit is not None:
+        command.append(str(limit))
+    result = subprocess.run(command,
                             check=True, capture_output=True, text=True)
-    (out / f"{name}-rows.txt").write_text(result.stdout)
+    label = name if limit is None else f"{name}-cut-{limit}"
+    (out / f"{label}-rows.txt").write_text(result.stdout)
     return [list(map(int, row.split())) for row in result.stdout.splitlines()]
 
 
@@ -150,6 +154,15 @@ def main():
         rows = replay(out, name, "lower")
         assert not rows, f"{name} produced {len(rows)} spurious observations"
         summary[name] = dict(events=0)
+    # End on both sides of the fine CFO support boundary and while an
+    # already complete frame is waiting for its coarse bucket to close.
+    continuous = replay(out, "inject-low", "lower")
+    cut_counts = {}
+    for limit in (110_000, 130_000, 180_000, 240_000, 282_000):
+        cut = replay(out, "inject-low", "lower", limit)
+        assert cut == [row for row in continuous if row[0] + 42_240 <= limit]
+        cut_counts[limit] = len(cut)
+    summary["finite-cuts"] = cut_counts
     (out / "verification.json").write_text(json.dumps(summary, indent=2) + "\n")
     print(json.dumps(summary, indent=2))
 

@@ -1,11 +1,11 @@
 // Keep one candidate per 80,000-sample bucket. Confirm its repeat phase against
 // peaks from the previous 12 buckets. No nominal or measured frame is emitted
 // for a missed slot. Native ticks are retained across the low-word wrap.
-module edge_clock_tracker(input clk,reset,input score_valid,input [63:0] frame_start,
+module edge_clock_tracker(input clk,reset,finish,input score_valid,input [63:0] frame_start,
   input [13:0] sample_index,input [8:0] exact_score,control_score,
   output reg candidate, output reg [63:0] start, output reg [13:0] address,
   output reg [8:0] exact,ctrl,output reg [15:0] missed,output reg signed [15:0] slip,
-  output reg [63:0] period_q16,output reg new_lock);
+  output reg [63:0] period_q16,output reg new_lock,output search_busy);
     reg initialized, have_best;
     // Scores are 12 native ticks apart and the longest bucket is 80,000.
     // Signed modular subtraction therefore needs only 18 counter bits.
@@ -59,6 +59,8 @@ module edge_clock_tracker(input clk,reset,input score_valid,input [63:0] frame_s
     // Admitted residual is within 36 native samples (7 signed bits).
     wire signed [24:0] period_delta=$signed(accepted_error[6:0])*ticks_per_slot;
     reg send_period;
+    assign search_busy=searching<=12 || send_period || candidate;
+    wire new_bucket=score_valid && (!initialized || $signed(frame_start[17:0]-boundary)>=0);
     integer i;
     always @(posedge clk) begin
         candidate<=0;
@@ -67,14 +69,17 @@ module edge_clock_tracker(input clk,reset,input score_valid,input [63:0] frame_s
             initialized<=0; have_best<=0; present<=0; searching<=15;
             prev_confirmed<=0; prev_age<=0; send_period<=0;
         end else begin
-            if(score_valid) begin
-                if(!initialized || $signed(frame_start[17:0]-boundary)>=0) begin
-                    if(initialized) begin
-                        check_at<=best_start; check_index<=best_index; check_exact<=best_exact; check_ctrl<=best_control;
-                        check_present<=have_best; searching<=0; expected_delta<=80000;
-                        boundary<=boundary+18'd80000;
-                        if(prev_confirmed && prev_age!=15) prev_age<=prev_age+1'b1;
-                    end else begin
+            if(initialized && (new_bucket || finish)) begin
+                check_at<=best_start; check_index<=best_index; check_exact<=best_exact; check_ctrl<=best_control;
+                check_present<=have_best; searching<=0; expected_delta<=80000;
+                boundary<=boundary+18'd80000;
+                if(prev_confirmed && prev_age!=15) prev_age<=prev_age+1'b1;
+            end
+            if(finish) begin
+                initialized<=0; have_best<=0;
+            end else if(score_valid) begin
+                if(new_bucket) begin
+                    if(!initialized) begin
                         initialized<=1; boundary<=frame_start[17:0]+18'd80000;
                     end
                     have_best<=acceptable; best_margin<=margin;

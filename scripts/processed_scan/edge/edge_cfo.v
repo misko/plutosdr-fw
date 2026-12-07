@@ -1,6 +1,6 @@
 // Refine the mixer-relative pilot frequency by despreading a single candidate
 // and unwrapping five phase differences. No frequency-bin bank or host seed.
-module edge_cfo(input clk,reset,upper,dec_valid, input signed [23:0] dec_i,dec_q,
+module edge_cfo(input clk,reset,upper,dec_valid,input_ended, input signed [23:0] dec_i,dec_q,
   input request, input [13:0] first_index, output [13:0] latest_index,
   output busy, output reg done, output reg signed [31:0] cfo_hz);
     localparam IDLE=0, WAIT_DATA=1, FETCH=2, OPERANDS=3, MULT=4, STORE=5,
@@ -71,7 +71,7 @@ module edge_cfo(input clk,reset,upper,dec_valid, input signed [23:0] dec_i,dec_q
             end
             WAIT_DATA: if(available>=3518) begin
                 index<=0; stage<=0; frequency<=0; energy_pass<=1; coherent<=1; state<=FETCH;
-            end
+            end else if(input_ended) state<=IDLE; // Its complete IQ support never arrived.
             FETCH: state<=OPERANDS;
             OPERANDS: begin
                 ai<=$signed(raw_q[23:12]); aq<=$signed(raw_q[11:0]);
