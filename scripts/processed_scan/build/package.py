@@ -247,7 +247,18 @@ def main():
             ],
             check=True,
         )
-        scan.v064.legacy.check_elf(reader)
+        header = subprocess.check_output(["readelf", "-h", reader], text=True)
+        require(
+            "ELF32" in header and "ARM" in header and "hard-float ABI" in header,
+            "bit-rx must be an ARM32 hard-float executable",
+        )
+        dynamic = subprocess.check_output(["readelf", "-d", reader], text=True)
+        require(
+            "Shared library: [libc.so.6]" in dynamic
+            and "RPATH" not in dynamic
+            and "RUNPATH" not in dynamic,
+            "unexpected standalone bit-rx dependencies",
+        )
         reader_data = reader.read_bytes()
     version = "v0.69-scn1-ram-" + sha(bit)[:12]
     nodes = xyz.Fit(parent).nodes()
