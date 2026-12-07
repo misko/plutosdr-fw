@@ -5,6 +5,7 @@ import hashlib
 import json
 from pathlib import Path
 import subprocess
+from statistics import linear_regression
 
 import numpy as np
 from scipy import signal
@@ -54,7 +55,7 @@ def prepare_controls(out):
             phase = rng.uniform(-np.pi, np.pi) + 2 * np.pi * freq / RATE * np.arange(n)
             iq[start:start + n] += 390 * pilot[:n] * np.exp(1j * phase)
         pack_iq(out / f"{name}.iq", iq)
-        truth[name] = dict(side=side, cfo=freq, starts=stamps)
+        truth[name] = dict(side=side, cfo=freq, starts=stamps, period=period)
     pack_iq(out / "noise.iq", rng.normal(0, 150, SPAN) + 1j * rng.normal(0, 150, SPAN))
     raw = np.fromfile(out / "lower-60m.iq", "<i2", count=2 * SPAN).reshape(-1, 2)
     magnitude = abs(np.fft.fft(raw[:, 0] + 1j * raw[:, 1]))
@@ -99,9 +100,30 @@ def qualify(rows, reference, min_events, cfo_limit):
         assert exact >= 42 and exact - control >= 36
     assert len(indices) >= min_events and indices == sorted(set(indices))
     assert max(timing_errors) <= 24 and max(frequency_errors) <= cfo_limit
-    return dict(events=len(rows), reference_events=len(starts), matched_indices=indices,
-                max_timing_error_samples=max(timing_errors), max_cfo_error_hz=max(frequency_errors),
-                reference_cfo_hz=reference["cfo"])
+    result = dict(events=len(rows), reference_events=len(starts), matched_indices=indices,
+                  max_timing_error_samples=max(timing_errors), max_cfo_error_hz=max(frequency_errors),
+                  reference_cfo_hz=reference["cfo"])
+    if "period" in reference:
+        # Planted timestamps distinguish actual holes from a receiver merely
+        # reporting a plausible nominal period or wrapping a sample counter.
+        planted = reference["period"]
+        slots = [0]
+        missed_slots = []
+        for idx in range(1, len(rows)):
+            elapsed = rows[idx][0] - rows[idx - 1][0]
+            slot_count = round((starts[indices[idx]] - starts[indices[idx - 1]]) / planted)
+            _, _, period_q16, missing, slip, new_lock, *_ = rows[idx]
+            assert new_lock == 0 and missing + 1 == slot_count
+            assert elapsed - 80_000 * slot_count == slip
+            assert abs(period_q16 / 65536 - elapsed / slot_count) < .001
+            slots.append(slots[-1] + slot_count)
+            missed_slots.append(missing)
+        measured = linear_regression(slots, [r[0] for r in rows]).slope
+        assert any(missed_slots) and abs(measured - planted) < 1
+        result.update(planted_period_samples=planted, fitted_period_samples=measured,
+                      fitted_stretch_ppm=1e6 * (measured / 80_000 - 1),
+                      missed_slots_between_results=missed_slots)
+    return result
 
 
 def main():
