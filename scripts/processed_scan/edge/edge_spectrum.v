@@ -46,7 +46,8 @@ module edge_spectrum(input clk,reset,start,
     reg [26:0] total;
     reg [15:0] bin_norm;
     reg [10:0] last_bin;
-    wire last_in_band=last_bin<=655 || last_bin>=1393;
+    wire [10:0] physical_bin={~last_bin[10],last_bin[9:0]};
+    wire last_in_band=physical_bin<=655 || physical_bin>=1393;
     reg last_valid;
     reg [15:0] peak;
     reg deciding;
@@ -76,7 +77,7 @@ module edge_spectrum(input clk,reset,start,
             READ_BIN: begin
                 if(last_valid) begin
                     total<=total+bin_norm;
-                    if(last_in_band && bin_norm>peak) begin peak<=bin_norm; peak_bin<=last_bin; end
+                    if(last_in_band && bin_norm>peak) begin peak<=bin_norm; peak_bin<=physical_bin; end
                 end
                 state<=deciding ? DECIDE : SCORE;
             end

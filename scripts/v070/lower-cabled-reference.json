@@ -1,0 +1,55 @@
+{
+  "schema": "spf.lower-cabled-secondary-candidates/v1",
+  "reference_sha256": "89816bc53c12fe043e525eac217fc0a88f9f145c79d75ec422b713af3215c926",
+  "native_fixture_sha256": "ad49cf428322699e7784cc47fcaee70f47d6e8e96053c8a02e5c140fc4cf9743",
+  "period_native_samples": 3000000,
+  "max_timing_error_samples": 48,
+  "max_cfo_error_hz": 1000,
+  "candidates": [
+    {
+      "native_sample": 368796,
+      "cfo_hz": -198364.2578125,
+      "split": "held-out"
+    },
+    {
+      "native_sample": 688788,
+      "cfo_hz": -198364.2578125,
+      "split": "held-out"
+    },
+    {
+      "native_sample": 1008786,
+      "cfo_hz": -198364.2578125,
+      "split": "held-out"
+    },
+    {
+      "native_sample": 1328778,
+      "cfo_hz": -198669.43359375,
+      "split": "held-out"
+    },
+    {
+      "native_sample": 1648776,
+      "cfo_hz": -198669.43359375,
+      "split": "held-out"
+    },
+    {
+      "native_sample": 1968768,
+      "cfo_hz": -198669.43359375,
+      "split": "held-out"
+    },
+    {
+      "native_sample": 2288766,
+      "cfo_hz": -198364.2578125,
+      "split": "held-out"
+    },
+    {
+      "native_sample": 2608764,
+      "cfo_hz": -198669.43359375,
+      "split": "held-out"
+    },
+    {
+      "native_sample": 2928756,
+      "cfo_hz": -198669.43359375,
+      "split": "held-out"
+    }
+  ]
+}

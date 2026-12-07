@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # Cross-compile the engineering SCN1 scanner with the released metadata provider.
 set -euo pipefail
-if [[ $# != 3 ]]; then
-    echo "Usage: bash build-arm.sh LIBIIO_SOURCE BUILDROOT_HOST OUTPUT" >&2
+if (( $# < 3 || $# > 4 )); then
+    echo "Usage: bash build-arm.sh LIBIIO_SOURCE BUILDROOT_HOST OUTPUT [EXPECTED_COMMIT]" >&2
     exit 2
 fi
 lib=$(realpath "$1")
@@ -10,8 +10,8 @@ sdk=$(realpath "$2")
 mkdir -p "$3"
 out=$(realpath "$3")
 repo=$(cd "$(dirname "$0")/../.." && pwd)
-pin=2f06f2ae58177bdba94f51157eb0329de582076b
-if [[ "$(git -C "$lib" rev-parse HEAD)" != "$pin" || -n "$(git -C "$lib" status --porcelain)" ]]; then
+pin=${4:-2f06f2ae58177bdba94f51157eb0329de582076b}
+if [[ ! "$pin" =~ ^[0-9a-f]{40}$ || "$(git -C "$lib" rev-parse HEAD)" != "$pin" || -n "$(git -C "$lib" status --porcelain)" ]]; then
     echo "Expected clean libiio source at $pin" >&2
     exit 1
 fi

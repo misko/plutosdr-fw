@@ -3,12 +3,15 @@
     // truncate-toward-zero rule. For /3 split (slip+512) into radix-16
     // digits. A 6-input table maps each digit+carry to quotient/remainder.
     // 512 = 3*171-1, so the unsigned numerator needs a final +1 carry.
-    (* rom_style="distributed" *) reg [6:0] div3_digit[0:63];
-    integer i;
-    initial for(i=0;i<64;i=i+1) begin
-        div3_digit[i][6:2]=i/3;
-        div3_digit[i][1:0]=i%3;
-    end
+    // Constant drivers for each complete entry also survive Vivado synthesis.
+    // Partial writes to an initialized distributed memory became undriven in 2022.2.
+    wire [6:0] div3_digit[0:63];
+    genvar digit;
+    generate for (digit=0; digit<64; digit=digit+1) begin : div3_constants
+        localparam [4:0] QUOTIENT = digit / 3;
+        localparam [1:0] REMAINDER = digit % 3;
+        assign div3_digit[digit] = {QUOTIENT, REMAINDER};
+    end endgenerate
     wire [9:0] biased_slip={~slip[9],slip[8:0]};
     wire [6:0] high_digit=div3_digit[biased_slip[9:4]];
     wire [6:0] low_digit=div3_digit[{high_digit[1:0],biased_slip[3:0]}];

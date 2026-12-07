@@ -16,8 +16,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(ROOT))
-from audit import inspect
-
+from scripts.processed_scan.build.audit import inspect
 from scripts.rx1_scan_xyz import release
 from scripts.rx1_scan_xyz.package import scan, xyz
 

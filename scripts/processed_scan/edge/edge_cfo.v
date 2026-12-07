@@ -59,7 +59,12 @@ module edge_cfo(input clk,reset,upper,dec_valid,input_ended, input signed [23:0]
     endgenerate
     wire [10:0] addr_a=fft_active ? fft_addr_a : spectral ? reversed : index;
     wire [10:0] addr_b=fft_active ? fft_addr_b : index-lag_half;
-    wire [31:0] data_a=fft_active ? fft_data : state==ZERO_PAD ? 32'd0 : {dp_i[19:4],dp_q[19:4]};
+    // Alternate the sign before the FFT. One's complement negates a midpoint
+    // code exactly. Butterflies' coherent rounding bias stays at FFT DC, which
+    // is now outside the physical +/-800 kHz search band.
+    wire invert_sample=spectral && index[0];
+    wire [31:0] despread={dp_i[19:4],dp_q[19:4]} ^ {32{invert_sample}};
+    wire [31:0] data_a=fft_active ? fft_data : state==ZERO_PAD ? 32'd0 : despread;
     // Both ports read synchronously; DIT butterflies write two disjoint
     // addresses. The time-domain and frequency-domain passes share this RAM.
     always @(posedge clk) begin
@@ -100,7 +105,9 @@ module edge_cfo(input clk,reset,upper,dec_valid,input_ended, input signed [23:0]
             end else if(input_ended) state<=IDLE; // Its complete IQ support never arrived.
             FETCH: state<=OPERANDS;
             OPERANDS: begin
-                ai<=$signed(raw_q[23:12]); aq<=$signed(raw_q[11:0]);
+                // For the weak spectrum restore each truncated CIC code to its bin midpoint.
+                ai<=spectral ? $signed({raw_q[23:12],1'b1}) : $signed(raw_q[23:12]);
+                aq<=spectral ? $signed({raw_q[11:0],1'b1}) : $signed(raw_q[11:0]);
                 bi<=$signed(selected[7:0]); bq<=$signed(selected[15:8]); state<=MULT;
             end
             MULT: state<=STORE;

@@ -69,7 +69,8 @@ class ProcessedScanMaterializationTest(unittest.TestCase):
                 self.assertEqual(
                     "RATIO_RUN:" in (dest / "core/xyz_bit_decide.v").read_text(), shared
                 )
-                self.assertEqual("reg [6:0] div3_digit" in wrapper, shared)
+                compact_interval = (BUILD / "compact_period.vh").read_text().strip()
+                self.assertEqual(compact_interval in wrapper, shared)
 
 
 if __name__ == "__main__":
