@@ -21,6 +21,9 @@ def build_test(tmp):
         "module xyz_fft_frontend(input clk,rst,sample_valid,",
         "module xyz_fft_frontend(input clk,rst,sample_valid,id_mode,",
     )
+    old = old.replace(
+        " integer j,k,ix,pg;", (HERE / "test_boundary.svh").read_text() + "\n integer j,k,ix,pg;"
+    )
     old = old.replace("initial #6000000", "initial #80000000")
     old = old.replace(
         "   $finish;", (HERE / "test_extended.svh").read_text() + "\n   $finish;"

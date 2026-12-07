@@ -59,7 +59,7 @@ module sync_recorder_axi (
    config_meta<={cfg_mode,cfg_dwell}; config_sync<=config_meta;
    if (l_rst) arm_sync<=0; else arm_sync<={arm_sync[1:0],arm_level};
  end
- localparam [2:0] IDLE=0,CAPTURE=1,SEAL=2,PUBLISH=3,HOLD=4;
+ localparam [2:0] IDLE=0,CAPTURE=1,SEAL=2,PUBLISH=3,HOLD=4,DRAIN=5;
  reg [2:0] state=IDLE, mode;
  reg active_rx=0, in_flight, writing, full, partial;
  reg [63:0] started_at, ended_at;
@@ -71,13 +71,32 @@ module sync_recorder_axi (
  // 2^23 > longest supported dwell. The external counter increments once for
  // every native valid sample. It may pause across arbitrary l_clk cycles.
  wire expired=(mode!=0 && sample_counter[22:0]==deadline);
- wire gate=state==CAPTURE && arm_sync[2] && !expired;
- wire armed_detector=arm_sync[2] && (state==IDLE || (state==CAPTURE && !expired));
+ // The sample window closes at its native deadline. Arithmetic may still
+ // read the stopped history or serialize an in-window result afterwards.
+ wire window_open=state==CAPTURE && !expired;
+ wire processing=arm_sync[2] && (state==CAPTURE || state==DRAIN);
+ wire armed_detector=arm_sync[2] && (state==IDLE || processing);
+ wire edge_mode=mode==3 || mode==4;
+ reg [16:0] drain_ticks;
+ wire finish_input=state==DRAIN && drain_ticks==17'd63;
+ wire drain_settled=|drain_ticks[16:7];
+ wire engine_busy;
+ // Modulo-2^23 endpoints are unambiguous for an individual 20–100 ms
+ // dwell. Each event is derived from current-generation native samples.
+ reg [22:0] first_allowed, last_allowed;
+ reg wraps;
+ always @(posedge l_clk) begin
+   first_allowed<=started_at[22:0]+(edge_mode ? 23'd0 : 23'd256);
+   last_allowed<=deadline-(edge_mode ? 23'd42240 : 23'd792);
+   wraps<=first_allowed>last_allowed;
+ end
  wire accept, candidate, ready;
  wire [31:0] result_word;
  processed_rx #(.HAS_ID(HAS_ID),.HAS_EDGE(HAS_EDGE)) engines(
-   .clk(l_clk), .rst(l_rst), .arm(armed_detector), .gate(gate), .mode(mode),
-   .in_flight(in_flight), .sample_valid(sample_valid), .sample_counter(sample_counter),
+   .clk(l_clk), .rst(l_rst), .arm(armed_detector), .gate(processing), .mode(mode),
+   .first_allowed(first_allowed), .last_allowed(last_allowed), .wraps(wraps),
+   .finish_input(finish_input), .drain_busy(engine_busy),
+   .in_flight(in_flight), .sample_valid(sample_valid && (state==IDLE || window_open)), .sample_counter(sample_counter),
    .iq_i(iq_i), .iq_q(iq_q), .word_index(write_word),
    .candidate(candidate), .accept(accept), .ready(ready), .word(result_word));
  wire commit=writing && write_word==(mode==0 ? 5'd15 : 5'd31);
@@ -90,7 +109,7 @@ module sync_recorder_axi (
  wire sealing=(state==SEAL);
  wire [11:0] wr_addr=sealing ? HEADER+seal_word : {event_count,write_word};
  (* ram_style="block" *) reg [31:0] record_mem[0:3079];
- always @(posedge l_clk) if ((gate && writing) || sealing)
+ always @(posedge l_clk) if ((processing && writing) || sealing)
    record_mem[wr_addr]<=sealing ? seal_data : result_word;
  always @(posedge l_clk) begin
    if (l_rst) begin state<=IDLE; mode<=0; active_rx<=0; event_count<=0; dropped<=0; in_flight<=0; writing<=0; end
@@ -100,17 +119,34 @@ module sync_recorder_axi (
        active_rx<=1; in_flight<=0; full<=0; partial<=0; event_count<=0; dropped<=0; writing<=0;
        started_at<=sample_counter; state<=CAPTURE;
      end
-     CAPTURE: if (!gate) begin
-       partial<=in_flight; in_flight<=0; writing<=0;
-       ended_at<=sample_counter; seal_word<=0; state<=SEAL;
+     CAPTURE,DRAIN: if (!arm_sync[2]) begin
+       partial<=mode!=0 || in_flight; in_flight<=0; writing<=0;
+       if (state==CAPTURE) ended_at<=sample_counter;
+       seal_word<=0; state<=SEAL;
      end else begin
        if (accept) in_flight<=1;
        if (candidate && !accept && !(&dropped)) dropped<=dropped+1'b1;
        if (ready && !writing) begin writing<=1; write_word<=0; end
        if (writing) write_word<=write_word+1'b1;
+       if (state==CAPTURE && expired) begin
+         ended_at<=sample_counter; drain_ticks<=0; state<=DRAIN;
+       end
+       if (state==DRAIN) begin
+         drain_ticks<=drain_ticks+1'b1;
+         if ((drain_settled && !engine_busy && !in_flight && !accept) || &drain_ticks) begin
+           if (&drain_ticks && (engine_busy || (in_flight && !commit) || accept)) begin
+             partial<=1;
+             if (!(&dropped)) dropped<=dropped+1'b1;
+           end
+           in_flight<=0; writing<=0; seal_word<=0; state<=SEAL;
+         end
+       end
        if (commit) begin
          event_count<=event_count+1'b1; in_flight<=0; writing<=0;
-         if (event_count==(mode==0 ? 7'd39 : 7'd95)) begin full<=1; ended_at<=sample_counter; seal_word<=0; state<=SEAL; end
+         if (event_count==(mode==0 ? 7'd39 : 7'd95)) begin
+           full<=1; if (state==CAPTURE) ended_at<=sample_counter;
+           seal_word<=0; state<=SEAL;
+         end
        end
      end
      SEAL: begin seal_word<=seal_word+1'b1; if (&seal_word) state<=PUBLISH; end

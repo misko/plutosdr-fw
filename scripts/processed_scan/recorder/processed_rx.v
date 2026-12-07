@@ -2,7 +2,8 @@
 module processed_rx #(
     parameter HAS_ID=1, HAS_EDGE=1
 ) (
-    input clk, rst, arm, gate, sample_valid, in_flight,
+    input clk, rst, arm, gate, sample_valid, in_flight, finish_input, wraps,
+    input [22:0] first_allowed, last_allowed, output drain_busy,
     input [2:0] mode, input signed [15:0] iq_i, iq_q,
     input [63:0] sample_counter, input [4:0] word_index,
     output candidate, accept, ready, output reg [31:0] word
@@ -56,7 +57,7 @@ module processed_rx #(
         assign {id_done,code,code_mask,d24,d24_mask,marker} = 0;
     end endgenerate
 
-    wire edge_event, edge_period_valid, edge_new_lock;
+    wire edge_event, edge_period_valid, edge_new_lock, edge_pending;
     wire [63:0] edge_start, edge_period, edge_phase;
     wire signed [31:0] edge_cfo;
     wire [15:0] edge_missed;
@@ -64,16 +65,21 @@ module processed_rx #(
     wire [8:0] exact_score, control_score;
     generate if (HAS_EDGE) begin : with_edge
         edge_receiver pilot(.clk(clk), .reset(rst || !gate || !edge_mode), .upper(mode==4),
+            .finish_input(finish_input), .drain_busy(edge_pending),
             .sample_valid(sample_valid), .adc_i(iq_i[11:0]), .adc_q(iq_q[11:0]), .sample_count(sample_counter),
             .event_valid(edge_event), .event_start(edge_start), .cfo_hz(edge_cfo),
             .period_q16(edge_period), .missed_slots(edge_missed), .slip_samples(edge_slip),
             .period_valid(edge_period_valid), .new_lock(edge_new_lock), .exact_score(exact_score),
             .control_score(control_score), .phase_q16(edge_phase));
     end else begin : no_edge
-        assign {edge_event,edge_period_valid,edge_new_lock,edge_start,edge_period,edge_phase,
+        assign {edge_pending,edge_event,edge_period_valid,edge_new_lock,edge_start,edge_period,edge_phase,
                 edge_cfo,edge_missed,edge_slip,exact_score,control_score} = 0;
     end endgenerate
-    assign candidate = gate && (edge_mode ? edge_event : sync_event && info[31]);
+    wire [22:0] event_tick=edge_mode ? edge_start[22:0] : sync_start[22:0];
+    wire past_first=event_tick>=first_allowed, before_last=event_tick<=last_allowed;
+    wire supported=wraps ? past_first || before_last : past_first && before_last;
+    assign candidate = gate && (mode==0 || supported) && (edge_mode ? edge_event : sync_event && info[31]);
+    assign drain_busy=edge_mode && edge_pending;
     assign accept = candidate && !in_flight && (edge_mode || !extracting);
     assign ready = edge_mode ? accept : in_flight && (id ? id_done : xyz_done);
 

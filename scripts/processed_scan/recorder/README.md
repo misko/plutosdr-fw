@@ -1,6 +1,6 @@
 # SCN1 native visit recorder
 
-SCN1 shares the BIT1 FFT, corrected timing, CFO and processor register aperture at 0x7c460000. The sample gate advances on native RX I/Q and seals at the requested deadline even when the CPU is delayed. At 60 MS/s, a 20–100 ms visit spans 1,200,000–6,000,000 samples. A full table seals early and sets the full flag. An incomplete frame at stop sets the partial flag. Reads expose only complete frozen rows.
+SCN1 shares the BIT1 FFT, corrected timing, CFO and processor register aperture at 0x7c460000. The sample gate advances on native RX I/Q and stops accepting IQ at the requested deadline even when the CPU is delayed. At 60 MS/s, a 20–100 ms visit spans 1,200,000–6,000,000 samples. A full table seals early and sets the full flag. At a natural deadline the radio freezes the input history and finishes arithmetic and serialization for observations supported by that window. The exclusive end counter remains the last native exposure boundary. Frames crossing either window edge are excluded. Explicit early STOP or a stalled in-window result sets the partial flag. The bounded drain permits up to 131,072 processing-clock cycles. Reads expose only complete frozen rows.
 
 | Offset | Access | Meaning |
 |---|---|---|

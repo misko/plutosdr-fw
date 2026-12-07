@@ -25,7 +25,7 @@
    write_reg('h44,1200000);write_reg('h40,4);write_reg(4,1);
    repeat(500)@(posedge rclk);@(negedge rclk);valid=0;
    repeat(400)@(posedge rclk);@(negedge rclk);valid=1;
-   repeat(1200100)@(posedge rclk);readw(8,v);if(v!==2) $fatal(1,"window did not seal");
+   repeat(1200300)@(posedge rclk);readw(8,v);if(v!==2) $fatal(1,"window did not seal");
    readw('h20,lo);readw('h24,hi);first={hi,lo};
    readw('h28,lo);readw('h2c,hi);last={hi,lo};
    if(last-first!=1200000) $fatal(1,"wrong native window %h/%h",first,last);
@@ -43,6 +43,10 @@
    readw('h4000+27*4,v);if(v!==192) $fatal(1,"exact");
    readw('h4000+28*4,v);if(v!==18) $fatal(1,"control");
    write_reg(4,0);repeat(12)@(negedge rclk);
+   deadline_case(0); // fully supported event whose FFT finishes after deadline
+   deadline_case(1); // support ends one native sample too late
+   deadline_case(2); // explicit early stop
+   deadline_case(3); // in-window computation stalls beyond the finite drain
    write_reg('h40,0);write_reg(4,1);repeat(2500)@(posedge rclk);write_reg(4,0);repeat(40)@(negedge aclk);
    readw('h50,v); if(v!==0) $fatal(1,"legacy frozen identity");
    readw('h1008,v); if($signed(v)!=-45000) $fatal(1,"legacy rearm");

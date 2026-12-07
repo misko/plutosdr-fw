@@ -7,11 +7,12 @@ module id_d24_decode(input clk,rst,frame_start,frame_ok,bin_valid,input [1:0] bi
     assign fullsamp_d24_value=16'h9abc; assign fullsamp_d24_mask=16'hffff;
     assign marker_ok=1;
 endmodule
-module edge_receiver(input clk,reset,upper,sample_valid,input signed [11:0] adc_i,adc_q,
+module edge_receiver(input clk,reset,upper,sample_valid,finish_input,output drain_busy,input signed [11:0] adc_i,adc_q,
     input [63:0] sample_count,output event_valid,output [63:0] event_start,
     output signed [31:0] cfo_hz,output [63:0] period_q16, output [15:0] missed_slots,
     output signed [15:0] slip_samples,output period_valid,new_lock,
     output [8:0] exact_score,control_score,output [63:0] phase_q16);
+    assign drain_busy=0;
     assign event_valid=!reset && sample_valid && upper && sample_count[16:0]==70000;
     assign event_start=sample_count-42240; assign cfo_hz=-32500;
     assign period_q16=64'h00000001387f8000; assign missed_slots=2;
