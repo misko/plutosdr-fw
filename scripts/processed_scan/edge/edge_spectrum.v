@@ -6,7 +6,7 @@ module edge_spectrum(input clk,reset,start,
     input [31:0] read_a,read_b, output [31:0] data,
     output signed [15:0] ai,aq,bi,bq,
     input signed [32:0] product_i, product_q,
-    output reg finished,accepted,output reg signed [10:0] peak_bin);
+    output reg finished,accepted,output reg signed [10:0] peak_bin,output signed [12:0] correction_q12);
     localparam IDLE=0, READ_PAIR=1, OPERANDS=2, MULTIPLY=3, STORE=4,
                READ_BIN=5, SCORE=6, DECIDE=7, STORE_DIFF=8;
     reg [3:0] state;
@@ -51,6 +51,9 @@ module edge_spectrum(input clk,reset,start,
     reg last_valid;
     reg [15:0] peak;
     reg deciding;
+    edge_subbin refine(.clk(clk),.reset(reset),.start(start),
+        .bin_valid(state==READ_BIN && last_valid),.address(last_bin),.magnitude(bin_norm),
+        .new_peak(last_in_band && bin_norm>peak),.correction_q12(correction_q12));
     always @(posedge clk) begin
         finished<=0;
         if(reset) begin state<=IDLE; accepted<=0; end
@@ -92,5 +95,63 @@ module edge_spectrum(input clk,reset,start,
             end
             default: state<=IDLE;
         endcase
+    end
+endmodule
+
+// Three-bin magnitude interpolation for the 2,048-bin edge FFT.
+// Inputs follow increasing storage addresses. In-band k=-655..655 occupies
+// addresses 369..1679 in this spectrum. Compute the fraction on the trailing
+// out-of-band scan, before the existing FFT completion pulse.
+module edge_subbin(
+    input clk, reset, start, bin_valid, new_peak,
+    input [10:0] address,
+    input [15:0] magnitude,
+    output reg signed [12:0] correction_q12
+);
+    reg [15:0] prev1, prev2, prev3, prev4;
+    reg [15:0] left, center, right, competitor;
+    reg [10:0] winner;
+    wire [15:0] prev_outer = prev2 > prev3 ? prev2 : prev3;
+    wire [10:0] after_peak = address - winner;
+    wire [16:0] curvature = {center,1'b0} - left - right;
+    wire [15:0] difference = right > left ? right - left : left - right;
+    wire [18:0] competitor_x5 = {1'b0,competitor,2'b0} + competitor;
+    wire shape_ok = center > left && center > right && competitor_x5 < {1'b0,center,2'b0};
+    reg [17:0] denominator, remainder;
+    wire [18:0] doubled = {remainder,1'b0};
+    wire quotient_bit = doubled >= {1'b0,denominator};
+    reg [11:0] quotient;
+    wire [11:0] next_quotient = {quotient[10:0],quotient_bit};
+    reg negative;
+    reg [3:0] steps;
+
+    always @(posedge clk) begin
+        if(reset || start) begin
+            correction_q12<=0; steps<=0; winner<=0;
+            left<=0; right<=0; center<=0; competitor<=0;
+            prev1<=0; prev2<=0; prev3<=0; prev4<=0;
+        end else begin
+            if(bin_valid) begin
+                prev1<=magnitude; prev2<=prev1; prev3<=prev2; prev4<=prev3;
+                if(new_peak) begin
+                    winner<=address; center<=magnitude; left<=prev1; right<=0;
+                    competitor<=prev_outer > prev4 ? prev_outer : prev4;
+                end else if(after_peak==1) right<=magnitude;
+                else if(after_peak>=2 && after_peak<=4 && magnitude>competitor)
+                    competitor<=magnitude;
+
+                if(address==1684 && winner>369 && winner<1679 && shape_ok) begin
+                    negative<=left>right;
+                    denominator<={curvature,1'b0};
+                    remainder<=difference; quotient<=0; steps<=12;
+                end
+            end
+            if(steps!=0) begin
+                remainder<=quotient_bit ? doubled-denominator : doubled;
+                quotient<=next_quotient; steps<=steps-1'b1;
+                if(steps==1) correction_q12<=negative ? -$signed({1'b0,next_quotient})
+                                                        : $signed({1'b0,next_quotient});
+            end
+        end
     end
 endmodule

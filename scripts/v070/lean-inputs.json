@@ -10,5 +10,5 @@
   "core/xyz_extract_native.v": "b1df923fcec70989d261ecb7e650f19066a4a4acbb33d6e0cb7df9eab1d79233",
   "core/xyz_fft_frontend.v": "8152e817bd2b5499266cbc06d07d1b5e33d087e7b8c4d582a8a42c946d6d2cf9",
   "hdl-tandem/tandem_agc_axi.v": "642da9b6c7e84bc21219463d9e831449dc79ade452ab55689e25e0e6d40d1c61",
-  "wrapper/sync_recorder_axi.v": "6c8f3370178b23b443138d1d33c4fc3b000398b2350330e4420fcd148b3ff3c3"
+  "wrapper/sync_recorder_axi.v": "94784f9ff56bc158227b45bddc7bf2a2a1d619b27a4bddefc99b6c407abe153c"
 }

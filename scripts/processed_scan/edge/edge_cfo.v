@@ -47,11 +47,12 @@ module edge_cfo(input clk,reset,upper,dec_valid,input_ended, input signed [23:0]
     wire [31:0] fft_data;
     wire fft_write_a,fft_write_b,fft_done,fft_pass;
     wire signed [10:0] fft_bin;
+    wire signed [12:0] correction_q12;
     edge_spectrum spectrum(.clk(clk),.reset(reset),.start(state==FFT_START),
         .addr_a(fft_addr_a),.addr_b(fft_addr_b),.write_a(fft_write_a),.write_b(fft_write_b),
         .read_a(now_q),.read_b(back_q),.data(fft_data),
         .ai(fft_ai),.aq(fft_aq),.bi(fft_bi),.bq(fft_bq),
-        .product_i(dp_i),.product_q(dp_q),.finished(fft_done),.accepted(fft_pass),.peak_bin(fft_bin));
+        .product_i(dp_i),.product_q(dp_q),.finished(fft_done),.accepted(fft_pass),.peak_bin(fft_bin),.correction_q12(correction_q12));
     wire [10:0] reversed;
     genvar bit_index;
     generate for(bit_index=0;bit_index<11;bit_index=bit_index+1)
@@ -121,7 +122,7 @@ module edge_cfo(input clk,reset,upper,dec_valid,input_ended, input signed [23:0]
             FFT_WAIT: if(fft_done) begin
                 // A 2.5 MS/s, 2048-bin frequency maps to bin*4096 in
                 // the legacy 5 MS/s Q24 frequency representation.
-                frequency<=$signed({fft_bin,12'd0}); coherent<=fft_pass; state<=HZ;
+                frequency<=$signed({fft_bin,12'd0})+correction_q12; coherent<=fft_pass; state<=HZ;
             end
             SET_LAG: begin
                 // Native 5 MS/s lags 2, 8, 32, 128 and 512. Memory contains even samples.

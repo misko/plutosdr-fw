@@ -5,6 +5,11 @@ For release discovery and safe persistent or RAM-only installation on Pluto
 and Pluto+, see **[Flashing firmware](flashing.md)**. Pluto+ users should read
 its bootloader safety warning before copying any image to a radio.
 
+The [v0.71 unified Pluto+ firmware](scripts/v071/README.md) supports blind upper-
+and lower-edge pilot acquisition at 60 MS/s in physical 1R1T. Edge records include
+the measured sample counter and mixer-relative CFO. One image also contains the
+paired 2R2T configuration and the 10 MS/s variable-dwell raw scanner.
+
 The v0.68 Pluto+ 2R2T scanner adds per-entry dwell. An ordered list can mix
 20–100 ms valid IQ windows, each after the 20 ms settling guard. See the
 [per-frequency dwell guide](scripts/v068/README.md) for an alternating 20/100 ms example.
