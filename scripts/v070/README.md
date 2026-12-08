@@ -84,7 +84,7 @@ SPF_V070_IMAGE_DIR="$OUTPUT" SPF_V070_LEGACY_FITS="$V069_ITB:$V068_ITB" \
   python3 -m unittest discover -s scripts/v070 -v
 ~~~
 
-The release provides one FIT body as an ITB, a DFU-suffixed image and the FRM used by the radio updater. Verify the published SHA-256 digest of the file you use. The package checks a 14,680,064-byte FIT limit for the qualified first QSPI bank. Vivado applies native Xilinx compression to the 1R1T bitstream from the final routed checkpoint. The FPGA decodes this format during configuration. The standalone processed reader checks the active device tree before opening its FPGA registers. The published v0.70 FPGA predates three-bin CFO refinement. This branch implements refinement and a blind upper-edge search in the 1R1T engineering build. [Engineering receiver details](../processed_scan/edge/README.md#unified-fpga-engineering-build)
+The release provides one FIT body as an ITB, a DFU-suffixed image and the FRM used by the radio updater. Verify the published SHA-256 digest of the file you use. The package checks a 14,680,064-byte FIT limit for the qualified first QSPI bank. Vivado applies native Xilinx compression to the 1R1T bitstream from the final routed checkpoint. The FPGA decodes this format during configuration. The standalone processed reader checks the active device tree before opening its FPGA registers. The published v0.70 FPGA predates three-bin CFO refinement. The 1R1T image in v0.71 adds refinement and a blind upper-edge search. [v0.71 operator guide](../v071/README.md)
 
 To reproduce the package with the shipped 1R1T bitstream, extract image 5 (`fpga@1`) from the verified v0.70 ITB. The package command above checks its SHA-256 before use.
 

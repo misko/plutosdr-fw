@@ -18,13 +18,13 @@ An observation from this search reports a measured start, phase and CFO. It sets
 
 In offline replay on 146 archived rooftop visits of 100 ms, the legacy CPU found candidates in 81 visits. The new FPGA detector matched a CPU candidate in 59 and remained silent on all 65 CPU-empty visits. It recovered the CPU-selected continuing carrier in 18 of 26 visits. A joint match required timing within 36 native samples and CFO within 1 kHz on the same CPU carrier in the same 20 ms tile. Of 789 emitted rows, 787 met that blind criterion. The IQ was native 10 MS/s interpolated to 60 MS/s. Native 60 MS/s cabled controls, a separate 96-window rooftop cohort and phase-randomized negatives were also checked. The weakest legacy candidates account for most misses.
 
-## Unified FPGA engineering build
+## Unified v0.71 FPGA
 
 In physical 1R1T at 60 MS/s, select `edge-upper` using the same channel, IF and dwell controls as v0.70. The upper timing search applies a three-tap [1, 2, 1]/4 filter to the 5 MS/s complex stream before downsampling to 2.5 MS/s. It folds products 28 samples apart in groups of nine frame slots and correlates against 128 upper-pilot coefficients. It can accumulate seven groups before clearing the fold. The FPGA compensates the filter’s 12-native-sample delay when setting the timing origin. A 100 ms dwell allows several searches. Each visit starts blind.
 
 On either edge, the spectral verifier first qualifies a peak against the six-times-mean threshold. It estimates the fractional bin position from the two adjacent FFT magnitudes when the peak is isolated, strictly greater than its neighbors and inside the search band. An ambiguous or edge-bin peak retains its integer-bin CFO. A narrower numerical estimate alone does not qualify a detection.
 
-Use the companion iiOD change that decodes folded acquisition on either edge. The unmeasured new-lock metric signature selects the nine-bit timing-score scale. The wire format and the measured fingerprint score scale are the same as in v0.70.
+The unified v0.71 image includes the iiOD decoder for folded acquisition on either edge. The unmeasured new-lock metric signature selects the nine-bit timing-score scale. The wire format and the measured fingerprint score scale are the same as in v0.70.
 
 ## Reproduce the RTL check
 
