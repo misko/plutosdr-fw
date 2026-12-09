@@ -1,0 +1,14 @@
+{
+  "wrapper/sync_recorder_axi.v": {
+    "parent": "2e88929dd886fe6cfa68836f34c2ed45ab004e00de42b68bd877dfb2453b0aad",
+    "candidate": "dd862e12af50c7d48eb55650886bb38c0a4426a3331b9bc38b4ea160f9ed5287"
+  },
+  "core/xyz_bit_decide.v": {
+    "parent": "921dce8803817c4913e82c1682adf3aae323619b4a7e3b13b5a76c27fb9f1546",
+    "candidate": "212fc0113e39c2940e2c09bb11603a3000f24812ad4e4a06085722a2bd24468d"
+  },
+  "hdl/library/axi_tdd/axi_tdd_counter.sv": {
+    "parent": "e046b077cf637796662f68d9c509600743e855fc39b36506dda3f1518b0851ed",
+    "candidate": "e0fd4d1770d45ac33e461f72b8a1f9e612046c73947ba38580495aee6e1a6a44"
+  }
+}
