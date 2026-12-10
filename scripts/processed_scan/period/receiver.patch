@@ -1,0 +1,839 @@
+--- a/wrapper/sync_recorder_axi.v
++++ b/wrapper/sync_recorder_axi.v
+@@ -25,11 +25,11 @@
+  // The AXI source holds all prior words stable from arm through disarm. The
+  // arm handshake has an additional synchronizer cycle relative to the bundle.
+  reg [1:0] hint_count=0;
+- reg [17:0] hint_tick0, hint_tick1, hint_tick2;
+- reg signed [21:0] hint_hz0, hint_hz1, hint_hz2;
+- wire [121:0] hints_axi={hint_count,hint_tick0,hint_tick1,hint_tick2,hint_hz0,hint_hz1,hint_hz2};
+- (* ASYNC_REG="TRUE" *) reg [121:0] hints_meta,hints_sync;
+- always @(posedge l_clk) begin hints_meta<=hints_axi; hints_sync<=hints_meta; end
++ reg [4:0] period_mode;
++ (* ASYNC_REG="TRUE" *) reg [6:0] cue_meta,cue_sync;
++ always @(posedge l_clk) begin cue_meta<={hint_count,period_mode};cue_sync<=cue_meta;end
++ wire [3:0] cue_address;reg [21:0] cue_data;
++ reg [21:0] cue_readback;
+  reg [31:0] data;
+  reg [3:0] strobes;
+  (* ASYNC_REG="TRUE" *) reg [2:0] active_sync=0;
+@@ -39,9 +39,23 @@
+  assign s_axi_wready=!w_saved && !s_axi_bvalid;
+  wire write_control=aw_saved && w_saved && wr_reg==1 && strobes[0];
+  wire cfg_writable=!arm_level && !active_sync[2];
++ // The native port reads a sealed visit tuple. All source writes are blocked
++ // throughout arm and until the synchronized receiver acknowledgement clears.
++ wire cue_write=s_axi_aresetn && aw_saved && w_saved && cfg_writable && &strobes && wr_reg>=5 && wr_reg<=13;
++ wire [3:0] cue_read_addr=s_axi_araddr[5:2]-(s_axi_araddr>=16'h74 ? 4'd7 : 4'd6);
++ wire [3:0] bus_addr=cue_write ? wr_reg-4'd5 : cue_read_addr;
++ (* ram_style="block" *) reg [17:0] cue_lo[0:15];
++ (* ram_style="distributed" *) reg [3:0] cue_hi[0:15];
++ integer cidx;
++ initial for(cidx=0;cidx<16;cidx=cidx+1)begin cue_lo[cidx]=0;cue_hi[cidx]=0;end
++ always @(posedge s_axi_aclk) begin
++   if(cue_write) begin cue_lo[bus_addr]<=data[17:0];cue_hi[bus_addr]<=data[21:18];end
++   cue_readback<={cue_hi[bus_addr],cue_lo[bus_addr]};
++ end
++ always @(posedge l_clk) cue_data<={cue_hi[cue_address],cue_lo[cue_address]};
+  always @(posedge s_axi_aclk) begin
+    if (!s_axi_aresetn) begin
+-     arm_level<=0; hint_count<=0; cfg_mode<=0; cfg_dwell<=1200000;
++     arm_level<=0; hint_count<=0;period_mode<=0; cfg_mode<=0; cfg_dwell<=1200000;
+      aw_saved<=0; w_saved<=0; s_axi_bvalid<=0; wr_reg<=0; data<=0; strobes<=0;
+    end else begin
+      if (s_axi_awvalid && s_axi_awready) begin
+@@ -50,6 +64,7 @@
+          16'h04: wr_reg<=1; 16'h40: wr_reg<=2; 16'h44: wr_reg<=3;
+          16'h54: wr_reg<=4; 16'h58: wr_reg<=5; 16'h5c: wr_reg<=6;
+          16'h60: wr_reg<=7; 16'h64: wr_reg<=8; 16'h68: wr_reg<=9; 16'h6c: wr_reg<=10;
++         16'h74: wr_reg<=11;16'h78: wr_reg<=12;16'h7c: wr_reg<=13;16'h80: wr_reg<=14;
+          default: wr_reg<=0;
+        endcase
+      end
+@@ -57,13 +72,11 @@
+      if (aw_saved && w_saved) begin
+        if (write_control) begin
+          arm_level<=data[0];
+-         if(arm_level && !data[0]) hint_count<=0;
++         if(arm_level && !data[0]) begin hint_count<=0;period_mode<=0;end
+        end
+        if(cfg_writable && &strobes) case(wr_reg)
+          4: if(data<=3) hint_count<=data[1:0];
+-         5: hint_tick0<=data[17:0]; 6: hint_hz0<=data[21:0];
+-         7: hint_tick1<=data[17:0]; 8: hint_hz1<=data[21:0];
+-         9: hint_tick2<=data[17:0]; 10: hint_hz2<=data[21:0];
++         14: period_mode<={data[10:8],data[1:0]};
+          default: ;
+        endcase
+        if (cfg_writable && wr_reg==2 && &strobes &&
+@@ -116,7 +129,7 @@
+  wire accept, candidate, ready;
+  wire [31:0] result_word;
+  processed_rx #(.HAS_ID(HAS_ID),.HAS_EDGE(HAS_EDGE)) engines(
+-   .visit_priors(hints_sync),
++   .cue(cue_sync),.cue_address(cue_address),.cue_data(cue_data),
+    .clk(l_clk), .rst(l_rst), .arm(armed_detector), .gate(processing), .mode(mode),
+    .first_allowed(first_allowed), .last_allowed(last_allowed), .wraps(wraps),
+    .finish_input(finish_input), .drain_busy(engine_busy),
+@@ -197,7 +210,7 @@
+    end
+  end
+  reg rd_wait;
+- assign s_axi_arready=!rd_wait && !s_axi_rvalid && !publish && !load_count;
++ assign s_axi_arready=!cue_write && !rd_wait && !s_axi_rvalid && !publish && !load_count;
+  wire reading=s_axi_arready && s_axi_arvalid;
+  wire legacy_row=!frozen_extended && s_axi_araddr>=16'h1000 && s_axi_araddr<16'h1a00;
+  wire extended_row=frozen_extended && s_axi_araddr>=16'h4000 && s_axi_araddr<16'h7000;
+@@ -216,7 +229,8 @@
+    endcase
+  end
+  always @(posedge s_axi_aclk) if (publish || (reading && completed)) ram_data<=record_mem[rd_addr];
+- localparam [1:0] DIRECT=0, WORD=1, STATUS=2;
++ localparam [1:0] DIRECT=0, WORD=1, STATUS=2,CUE=3;
++ reg [1:0] cue_type;
+  reg [1:0] rd_source;
+  reg [31:0] direct;
+  always @(posedge s_axi_aclk) begin
+@@ -246,15 +260,22 @@
+          16'h4c: direct<=32;
+          16'h50: direct<=frozen_mode;
+          16'h54: direct<=hint_count;
+-         16'h58: direct<=hint_tick0; 16'h5c: direct<={{10{hint_hz0[21]}},hint_hz0};
+-         16'h60: direct<=hint_tick1; 16'h64: direct<={{10{hint_hz1[21]}},hint_hz1};
+-         16'h68: direct<=hint_tick2; 16'h6c: direct<={{10{hint_hz2[21]}},hint_hz2};
++         16'h58,16'h60,16'h68:begin rd_source<=CUE;cue_type<=0;end
++         16'h5c,16'h64,16'h6c:begin rd_source<=CUE;cue_type<=1;end
++         16'h74,16'h78,16'h7c:begin rd_source<=CUE;cue_type<=2;end
++         16'h70:direct<=32'h50524431;
++         16'h80: direct<={21'b0,period_mode[4:2],6'b0,period_mode[1:0]};
+          default: direct<=0;
+        endcase
+      end
+      if (rd_wait) begin
+        rd_wait<=0; s_axi_rvalid<=1;
+        case(rd_source)
++         CUE: case(cue_type)
++           0:s_axi_rdata<={14'd0,cue_readback[17:0]};
++           1:s_axi_rdata<={{10{cue_readback[21]}},cue_readback};
++           default:s_axi_rdata<={{11{cue_readback[20]}},cue_readback[20:0]};
++         endcase
+          WORD: s_axi_rdata<=ram_data;
+          STATUS: s_axi_rdata<={29'b0,ram_data[0],direct[1:0]};
+          default: s_axi_rdata<=direct;
+@@ -268,7 +289,7 @@
+ module processed_rx #(
+     parameter HAS_ID=1, HAS_EDGE=1
+ ) (
+-    input [121:0] visit_priors,
++    input [6:0] cue,output [3:0] cue_address,input [21:0] cue_data,
+     input clk, rst, arm, gate, sample_valid, in_flight, finish_input, wraps,
+     input [22:0] first_allowed, last_allowed, output drain_busy,
+     input [2:0] mode, input signed [15:0] iq_i, iq_q,
+@@ -299,9 +320,19 @@
+     wire native_angle_start,edge_angle_start,shared_angle_done;
+     wire signed [17:0] native_angle_re,native_angle_im,edge_angle_re,edge_angle_im;
+     wire signed [15:0] shared_angle_result;
++    wire cp_run=cue[1] && mode==1 && gate;
++    wire cp_request;wire signed [17:0] cp_re,cp_im;
++    reg native_busy,cp_owner;
++    wire cp_grant=cp_run && cp_request && !native_angle_start && !native_busy;
++    always @(posedge clk) begin
++        if(rst || !gate || edge_mode) begin native_busy<=0;cp_owner<=0;end
++        else if(native_angle_start) begin native_busy<=1;cp_owner<=0;end
++        else if(cp_grant) cp_owner<=1;
++        else if(shared_angle_done) begin native_busy<=0;cp_owner<=0;end
++    end
+     sync_angle shared_cordic(.clk(clk),.rst(rst || (edge_mode ? !gate : !sync_arm)),
+-        .start(edge_mode ? edge_angle_start : native_angle_start),
+-        .re(edge_mode ? edge_angle_re : native_angle_re),.im(edge_mode ? edge_angle_im : native_angle_im),
++        .start(edge_mode ? edge_angle_start : (native_angle_start || cp_grant)),
++        .re(edge_mode ? edge_angle_re : (cp_grant ? cp_re : native_angle_re)),.im(edge_mode ? edge_angle_im : (cp_grant ? cp_im : native_angle_im)),
+         .done(shared_angle_done),.angle(shared_angle_result));
+     wire guide_request, guide_done,guide_enable,guide_feed,guide_group,guide_i,guide_q;
+     wire signed [9:0] guide_correction;
+@@ -310,7 +341,7 @@
+     handover_native_frame_sync detector(.guide_enable(guide_enable),.guide_feed(guide_feed),
+         .guide_group(guide_group),.guide_i(guide_i),.guide_q(guide_q),
+         .guide_request(guide_request),.guide_adjust(guide_correction),.guide_hz(guide_seed_hz),
+-        .guide_done(guide_done),.dot_re(dot_re),.dot_im(dot_im),.angle_start(native_angle_start),.angle_re(native_angle_re),.angle_im(native_angle_im),.angle_done(shared_angle_done),.angle_result(shared_angle_result),.clk(clk), .rst(rst), .arm(sync_arm), .valid(sample_valid),
++        .guide_done(guide_done),.dot_re(dot_re),.dot_im(dot_im),.angle_start(native_angle_start),.angle_re(native_angle_re),.angle_im(native_angle_im),.angle_done(shared_angle_done && !cp_owner),.angle_result(shared_angle_result),.clk(clk), .rst(rst), .arm(sync_arm), .valid(sample_valid),
+         .id_mode(id), .iq_i(iq_i), .iq_q(iq_q), .sample_counter(sample_counter),
+         .event_valid(sync_event), .event_start(sync_start), .event_cfo(sync_cfo), .event_info(info), .event_slots(observed_slots));
+     wire [17:0] guide_age=sample_counter[17:0]-sync_start[17:0];
+@@ -320,7 +351,7 @@
+     wire [63:0] guide_start=sync_start;
+     wire [31:0] guide_last_input=sync_start[31:0]+guide_last_offset;
+     handover_symbol_verify guide(.clk(clk),.reset(rst || !gate || (mode!=1 && mode!=2)),
+-        .priors(visit_priors),.id_mode(id),.valid(sample_valid),.sample_counter(sample_counter),
++        .count(cue[6:5]),.enabled(cue[0]),.cue_address(cue_address),.cue_data(cue_data),.id_mode(id),.valid(sample_valid),.sample_counter(sample_counter),
+         .ipos(!iq_i[15]),.qpos(!iq_q[15]),.native_event(sync_event),.locked(info[31]),
+         .cold_start(sync_start),.quality(info[29:16]),.pss_hz({info[15:0],6'b0}),.promote(guide_request),.guide_enable(guide_enable),.guide_feed(guide_feed),.guide_group(guide_group),
+         .guide_i(guide_i),.guide_q(guide_q),.re(dot_re),.im(dot_im),
+@@ -328,7 +359,22 @@
+         .seed_hz(guide_seed_hz),.last_offset(guide_last_offset));
+     wire guided=guide_valid && !sync_event && (mode==1 || mode==2);
+     wire [63:0] product_start=sync_start;
+-    wire signed [31:0] product_hz=sync_cfo;
++    wire cp_estimated;
++    wire signed [21:0] cp_hz;
++    wire [31:0] cp_source;
++    wire [16:0] cp_age=sync_start[16:0]-cp_source[16:0];
++    wire signed [22:0] cp_diff=$signed(sync_cfo[21:0])-$signed(cp_hz);
++    wire cp_match=cp_run && cp_estimated && cp_age>=79952 && cp_age<=80048 &&
++                  cp_diff>=-23'sd40000 && cp_diff<=23'sd40000;
++    wire cp_seed=guided && cp_run && ((cue[4:2]>>guide_slot)&1'b1);
++    wire cp_apply=cp_match && !guided;
++    wire signed [31:0] product_hz=cp_apply ? {{10{cp_hz[21]}},cp_hz} : sync_cfo;
++    xyz_past_cp prefix(.clk(clk),.reset(rst || !cp_run),.valid(sample_valid),
++        .frame(accept && !edge_mode),.ipos(!iq_i[15]),.qpos(!iq_q[15]),
++        .tick(sample_counter[31:0]),.epoch(sync_start[31:0]),.coarse(sync_cfo[21:0]),
++        .angle_request(cp_request),.angle_re(cp_re),.angle_im(cp_im),
++        .angle_done(cp_owner && shared_angle_done && !native_angle_start),.angle(shared_angle_result),
++        .estimated(cp_estimated),.estimate(cp_hz),.source_tick(cp_source));
+     native_interval intervals(.clk(clk), .reset(rst || !gate || edge_mode || mode==0),
+         .event_valid(sync_event && info[31]), .new_lock(info[30]), .accept(accept && !edge_mode),
+         .stamp(sync_start[18:0]), .slots(observed_slots), .measured(native_measured),
+@@ -383,6 +429,9 @@
+     // FFT decisions stay frozen until the next accepted frame; edge outputs are strobes.
+     reg [63:0] stamp, phase, period;
+     reg [31:0] cfo, acquired;
++    reg [2:0] row_cp;
++    reg [31:0] row_source;
++    reg signed [21:0] row_cp_hz;
+     reg row_guided;
+     reg [1:0] row_guide_slot;
+     reg signed [21:0] row_local_hz;
+@@ -393,7 +442,8 @@
+     reg signed [15:0] slip;
+     always @(posedge clk) if (accept) begin
+         row_guided<=guided;
+-        row_guide_slot<=guide_slot; row_local_hz<=guide_local_hz;
++        row_guide_slot<=guide_slot; row_local_hz<=guided ? guide_local_hz : sync_cfo[21:0];
++        row_cp<={cp_seed,cp_apply,cp_match};row_source<=cp_source;row_cp_hz<=cp_hz;
+         stamp <= edge_mode ? edge_start : product_start;
+         cfo <= edge_mode ? edge_cfo : product_hz;
+         acquired <= edge_mode ? 0 : info;
+@@ -439,9 +489,12 @@
+             23: word=edge_mode ? 0 : -32'sd256;
+             24: word=edge_mode ? 42240 : 792;
+             25: if(row_guided) word={30'h11d59100,row_guide_slot};
+-            26: if(row_guided) word={{10{row_local_hz[21]}},row_local_hz};
++            26: if(row_guided || row_cp[1]) word={{10{row_local_hz[21]}},row_local_hz};
+             27: word=edge_mode ? {23'd0,exact} : 0;
+             28: word=edge_mode ? {23'd0,control} : 0;
++            29: if(row_cp[0]) word={{10{row_cp_hz[21]}},row_cp_hz};
++            30: word={29'd0,row_cp};
++            31: if(row_cp[0]) word=row_source;
+         endcase
+     end
+ endmodule
+@@ -454,67 +507,47 @@
+     output reg measured, output reg [31:0] period_low, output reg [1:0] missed,
+     output reg signed [9:0] slip);
+     reg have_previous;
+-    reg [18:0] previous, interval, nominal;
+-    reg classify, load;
+-    wire signed [19:0] difference=$signed({1'b0,interval})-$signed({1'b0,nominal});
+-
+-    // The 10-bit signed slip is divided by 1..4 in Q16 with C/Verilog's
+-    // truncate-toward-zero rule. For /3 split (slip+512) into radix-16
+-    // digits. A 6-input table maps each digit+carry to quotient/remainder.
+-    // 512 = 3*171-1, so the unsigned numerator needs a final +1 carry.
+-    // Constant drivers for each complete entry also survive Vivado synthesis.
+-    // Partial writes to an initialized distributed memory became undriven in 2022.2.
+-    wire [6:0] div3_digit[0:63];
+-    genvar digit;
+-    generate for (digit=0; digit<64; digit=digit+1) begin : div3_constants
+-        localparam [4:0] QUOTIENT = digit / 3;
+-        localparam [1:0] REMAINDER = digit % 3;
+-        assign div3_digit[digit] = {QUOTIENT, REMAINDER};
+-    end endgenerate
+-    wire [9:0] biased_slip={~slip[9],slip[8:0]};
+-    wire [6:0] high_digit=div3_digit[biased_slip[9:4]];
+-    wire [6:0] low_digit=div3_digit[{high_digit[1:0],biased_slip[3:0]}];
+-    wire [8:0] whole_thirds={high_digit[6:2],low_digit[5:2]};
+-    wire [15:0] third_floor=16'd14293+whole_thirds+(low_digit[1:0]==2);
+-    reg [15:0] third_fraction;
+-    always @* case(low_digit[1:0])
+-        0: third_fraction=slip[9] ? 16'h5556 : 16'h5555;
+-        1: third_fraction=slip[9] ? 16'haaab : 16'haaaa;
+-        default: third_fraction=0;
+-    endcase
+-    wire signed [9:0] integer_slip=missed==0 ? slip : missed==1 ? (slip>>>1) : (slip>>>2);
+-    wire [15:0] power_floor=16'd14464+{{6{integer_slip[9]}},integer_slip};
+-    wire [15:0] power_fraction=missed==0 ? 16'd0 :
+-                               missed==1 ? {slip[0],15'd0} : {slip[1:0],14'd0};
+-    always @(posedge clk) if(load)
+-        period_low<=missed==2 ? {third_floor,third_fraction} : {power_floor,power_fraction};
++    reg [18:0] previous,interval;
++    reg [11:0] nominal_high;
++    reg [1:0] state;
++    reg [5:0] bit_count;
++    reg [34:0] serial;
++    reg [2:0] remainder;
++    wire signed [19:0] residual=$signed({1'b0,interval})-$signed({1'b0,nominal_high,7'd0});
++    wire [3:0] trial={remainder,serial[34]};
++    wire [2:0] divisor={1'b0,missed}+1'b1;
++    wire [4:0] less={1'b0,trial}-{2'b0,divisor};
+     always @(posedge clk) begin
+-        classify<=0; load<=0;
+-        if(reset) begin
+-            have_previous<=0; measured<=0;
+-        end else begin
+-            if(event_valid) begin
+-                previous<=stamp; have_previous<=1;
+-                if(accept) begin
+-                    measured<=0;
+-                    classify<=have_previous && !new_lock && slots!=0 && slots<=4;
+-                    interval<=stamp-previous;
+-                    case (slots)
+-                        1: nominal<=80000; 2: nominal<=160000;
+-                        3: nominal<=240000; default: nominal<=320000;
++        if(reset) begin have_previous<=0;measured<=0;state<=0;end
++        else begin
++            if(event_valid)begin previous<=stamp;have_previous<=1;end
++            if(event_valid && accept)begin
++                measured<=0;state<=0;
++                if(have_previous && !new_lock && slots>=1 && slots<=4)begin
++                    state<=1;interval<=stamp-previous;missed<=slots-1'b1;
++                    case(slots)
++                      1:nominal_high<=625;2:nominal_high<=1250;3:nominal_high<=1875;default:nominal_high<=2500;
+                     endcase
+-                    missed<=slots-1'b1;
+                 end
+-            end
+-            // Bound by the shared detector’s coarse gate and timing search.
+-            // A larger correction suppresses these metrics for this interval.
+-            if(classify && difference>=-511 && difference<=511) begin
+-                slip<=difference[9:0]; load<=1;
+-            end
+-            if(load) measured<=1;
++            end else case(state)
++              1: begin
++                state<=0;
++                if(residual>=-20'sd511 && residual<=20'sd511)begin
++                    slip<=residual[9:0];bit_count<=0;remainder<=0;state<=2;
++                    // Round a signed slip toward zero as in the original receiver.
++                    serial<={interval,14'd0,residual[19] ? missed : 2'b00};
++                end
++              end
++              2: begin
++                remainder<=less[4] ? trial[2:0] : less[2:0];
++                serial<={serial[33:0],!less[4]};bit_count<=bit_count+1'b1;
++                if(bit_count==34)begin period_low<={serial[30:0],!less[4]};measured<=1;state<=0;end
++              end
++            endcase
+         end
+     end
+ endmodule
++
+ 
+ // Conditional per-frame ID bit observations from a CFO-corrected 256-point FFT.
+ // frame_start precedes bin_valid. Only read value/mask/flags on result_valid.
+@@ -4267,25 +4300,30 @@
+ // Local, causal cold-frame promotion. Each prior nominates a frame clock.
+ // A native cold PSS strobe opens a search, never a host or predicted pulse.
+ module handover_symbol_verify(
+-    input clk,reset, input [121:0] priors, input id_mode,valid,
++    input clk,reset, input [1:0] count,input enabled,output [3:0] cue_address,input [21:0] cue_data,input id_mode,valid,
+     input [63:0] sample_counter,input ipos,qpos,input native_event,locked,
+     input [63:0] cold_start,input [13:0] quality,input signed [21:0] pss_hz,
+     output reg promote, output reg [1:0] slot,output signed [9:0] correction,
+     output guide_enable,guide_feed,guide_group,guide_i,guide_q,input signed [7:0] re,im,
+     output reg signed [21:0] measured_hz,seed_hz,output [8:0] last_offset
+ );
+-    wire [1:0] count;
+-    wire [17:0] initial0,initial1,initial2;
+-    wire signed [21:0] hz0,hz1,hz2;
+-    assign {count,initial0,initial1,initial2,hz0,hz1,hz2}=priors;
+     // A shared dwell-local clock advances all three initial epochs. Folding
+     // the rare ±one-slot boundary at comparison time avoids three free-running adders.
++    // Reuse one multiplier for all three candidate residuals. Its inputs are
++    // frozen at the actual PSS event, keeping all phase comparisons in one epoch.
++    reg [6:0] complete_slots,event_slots;
++    reg [1:0] look_slot;
++    reg [17:0] which_deadline;
++    reg signed [21:0] which_hz;
++    reg signed [4:0] delta;
++    (* use_dsp="yes" *) reg signed [27:0] projected;
++    reg signed [17:0] corrected_distance;
+     reg [16:0] cycle_phase;
+     reg [17:0] epoch_step;
+     always @(posedge clk) begin
+-        if(reset) begin cycle_phase<=0;epoch_step<=0;end
++        if(reset) begin cycle_phase<=0;epoch_step<=0;complete_slots<=0;end
+         else if(valid) begin
+-            if(cycle_phase==17'd79999) begin cycle_phase<=0;epoch_step<=epoch_step+18'd80000;end
++            if(cycle_phase==17'd79999) begin cycle_phase<=0;epoch_step<=epoch_step+18'd80000;complete_slots<=complete_slots+1'b1;end
+             else cycle_phase<=cycle_phase+1'b1;
+         end
+     end
+@@ -4302,21 +4340,23 @@
+     localparam IDLE=0, SELECT0=1, SELECT1=2, SELECT2=3, PREP=4,
+         STREAM=5, FINISH_SCAN=6, ANGLE0=7, ANGLE1=8, DELTA=9,
+         CONVERT=10, MEASURE=11, VERIFY=12, SEND=13;
+-    reg [3:0] state;
++    localparam READ_RATE=14,MULTIPLY=15,TEST_SLOT=16;
++    reg [4:0] state;
++    assign cue_address=state==SELECT0 ? {1'b0,look_slot,1'b0} :
++                       state==SELECT1 ? {1'b0,look_slot,1'b1} : 4'd6+look_slot;
+     reg [17:0] probe_stamp;
+     reg [1:0] clock_count;
+     reg signed [8:0] phase_adjust;
+-    wire [17:0] which_deadline=state==SELECT0 ? initial0 : state==SELECT1 ? initial1 : initial2;
+-    wire signed [21:0] which_hz=state==SELECT0 ? hz0 : state==SELECT1 ? hz1 : hz2;
+-    wire [1:0] which_slot=state==SELECT0 ? 0 : state==SELECT1 ? 1 : 2;
+-    wire signed [17:0] distance=$signed(which_deadline-probe_stamp);
++    wire [1:0] which_slot=look_slot;
++    wire signed [17:0] distance=corrected_distance;
+     wire [17:0] biased=distance+18'd128;
+     wire center=(biased<=18'd256);
+     wire past=(biased>=18'd80000 && biased<=18'd80256);
+     wire previous=(biased>=18'd182144 && biased<=18'd182400);
+     wire near_clock=center || past || previous;
+     // ±80000 = ±128 modulo 512. This is the only correction width retained.
+-    wire [8:0] folded=distance[8:0]+(past ? 9'd384 : previous ? 9'd128 : 9'd0);
++    wire signed [4:0] step=enabled ? delta : 5'sd0;
++    wire [8:0] folded=distance[8:0]+(past ? 9'd384-{{4{step[4]}},step} : previous ? 9'd128+{{4{step[4]}},step} : 9'd0);
+     // Use a conservative ambiguity rule: two supported clocks near the same
+     // native cold strobe disable promotion, independent of their strength.
+     wire plausible=which_slot<count && near_clock &&
+@@ -4403,15 +4443,14 @@
+     reg signed [11:0] difference;
+     (* use_dsp="yes" *) reg signed [23:0] hz_product;
+     wire signed [22:0] hz_est=hz_product>>>4;
+-    reg signed [22:0] aliased_hz;
++    wire hz_done, hz_ok;
++    wire signed [21:0] graded_hz;
++    handover_frequency_grade freq_check(clk,reset || native_event,state==MEASURE,
++        hz_est,seed_hz,pss_hz,hz_done,hz_ok,graded_hz);
+     // Candidate epochs are within ±128 samples of the PSS. Limit correction
+     // to the measured ±24-sample SSS search; never clamp an exterior winner.
+     wire signed [7:0] shift=$signed({1'b0,best_offset})-8'sd24;
+     wire signed [9:0] full_adjust=phase_adjust+shift;
+-    wire signed [22:0] frequency_error=hz_est-$signed(seed_hz);
+-    wire signed [22:0] checked_error=aliased_hz-$signed(seed_hz);
+-    wire signed [22:0] pss_error=$signed(pss_hz)-$signed(seed_hz);
+-    wire coarse_ok=pss_error>=-23'sd220000 && pss_error<=23'sd220000;
+     assign correction=full_adjust;
+     assign last_offset=9'd467-{{1{shift[7]}},shift};
+ 
+@@ -4422,13 +4461,21 @@
+         else case(state)
+           IDLE: if(native_event && !locked && quality>=6500 && count!=0) begin
+               probe_stamp<=cold_start[17:0]-epoch_step;
+-              clock_count<=0;state<=SELECT0;
++              look_slot<=0;event_slots<=complete_slots;clock_count<=0;state<=SELECT0;
+           end
+-          SELECT0,SELECT1,SELECT2: begin
++          SELECT0: state<=SELECT1;
++          SELECT1: begin which_deadline<=cue_data[17:0];state<=READ_RATE;end
++          READ_RATE: begin which_hz<=cue_data;state<=MULTIPLY;end
++          MULTIPLY: begin
++              projected<=$signed({1'b0,event_slots})*$signed(cue_data[20:0]);
++              delta<=cue_data[20:16];state<=SELECT2;
++          end
++          SELECT2: begin corrected_distance<=which_deadline-probe_stamp+(enabled ? {{6{projected[27]}},projected[27:16]} : 18'd0);state<=TEST_SLOT;end
++          TEST_SLOT: begin
+               if(plausible) begin
+                   clock_count<=clock_count+1'b1;slot<=which_slot;phase_adjust<=folded;seed_hz<=which_hz;
+               end
+-              if(state==SELECT2)state<=PREP;else state<=state+1'b1;
++              if(look_slot==2)state<=PREP;else begin look_slot<=look_slot+1'b1;state<=SELECT0;end
+           end
+           PREP: begin
+               if(clock_count!=1)state<=IDLE;
+@@ -4451,16 +4498,10 @@
+           ANGLE1: begin first_angle<=full_phase(atan_value,a_re[7],a_im[7]);state<=DELTA;end
+           DELTA: begin difference<=full_phase(atan_value,b_re[7],b_im[7])-first_angle;state<=CONVERT;end
+           CONVERT:begin hz_product<=difference*12'sd1831;state<=MEASURE;end
+-          MEASURE:begin
+-              // 128-tick spacing gives a modulo-468750-Hz observation.
+-              aliased_hz<=frequency_error>234375 ? hz_est-23'sd468750 :
+-                          frequency_error< -234375 ? hz_est+23'sd468750 : hz_est;
+-              state<=VERIFY;
+-          end
+-          VERIFY: begin
+-              if(checked_error>=-23'sd35000 && checked_error<=23'sd35000 && coarse_ok && !locked) begin
+-                  measured_hz<=aliased_hz[21:0];state<=SEND;
+-              end else state<=IDLE;
++          MEASURE: state<=VERIFY;
++          VERIFY: if(hz_done) begin
++              if(hz_ok && !locked) begin measured_hz<=graded_hz;state<=SEND;end
++              else state<=IDLE;
+           end
+           SEND: begin promote<=!locked;state<=IDLE;end
+           default:state<=IDLE;
+@@ -5664,3 +5705,169 @@
+     assign s=INIT[{3'b000,c,b,a}]; assign k=INIT[{3'b100,c,b,a}];
+ `endif
+ endmodule
++
++// Past-frame CFO from actual lag-256 cyclic-prefix pairs. CFOPLL and sample
++// counter are independent. Validate both halves, a displaced phase and lag 320
++// before exposing an estimate. The CORDIC is borrowed only between native requests.
++module xyz_past_cp(
++ input clk,reset,valid,frame,ipos,qpos,input [31:0] tick,epoch,
++ input signed [21:0] coarse,
++ output reg angle_request, output signed [17:0] angle_re,angle_im,
++ input angle_done, input signed [15:0] angle,
++ output reg estimated, output reg signed [21:0] estimate, output reg [31:0] source_tick);
++ localparam IDLE=0,WAIT_START=1,RUN=2,REDUCE=3,QUALIFY=4,ANGLE=5,CONVERT=6,CLEAR=7;
++ reg [3:0] state;
++ reg [31:0] source_epoch;
++ reg signed [21:0] source_coarse;
++ reg [16:0] start_at;
++ reg [8:0] pos;
++ reg [7:0] symbol;
++ reg [6:0] timeout;
++ // At the nominal XYZ IFs the frequency translation contributes
++ // -0.22427 turns/256 samples. Add +52,563 Hz before unwrapping.
++ localparam signed [21:0] BIN_FRACTION_HZ=22'sd52563;
++ // Retain the seven source signs per contrast in alternate symbol banks.
++ (* ram_style="distributed" *) reg [1:0] signs[0:31];
++ wire target=pos>=256 && pos<=262;
++ wire displaced=symbol!=0 && pos>=29 && pos<=35;
++ wire ctrl=symbol!=0 && pos>=56 && pos<=62;
++ wire early=pos<=6;
++ wire early_null=pos>=37 && pos<=43;
++ wire [2:0] lane=(early_null || displaced) ? pos[2:0]-3'd5 : pos[2:0];
++ wire [4:0] sign_addr={symbol[0]^(ctrl || displaced),early_null || displaced,lane};
++ wire [1:0] prior=signs[sign_addr];
++ always @(posedge clk) if(valid && state==RUN && (early || early_null))signs[sign_addr]<={qpos,ipos};
++ // Quadrant product of late sign pair with the conjugate of the early pair.
++ wire same_i=ipos==prior[0], same_q=qpos==prior[1];
++ wire re_nonzero=same_i==same_q;
++ wire imag_positive=qpos==prior[0];
++ wire [1:0] bank=ctrl ? 3 : displaced ? 2 : {1'b0,symbol[3]};
++ // One small distributed RAM stores I and Q for both halves and both nulls.
++ // Only one component of a quadrant product is nonzero at each sample.
++ (* ram_style="distributed" *) reg signed [11:0] sums[0:7];
++ reg [2:0] index;
++ wire [2:0] addr=state==RUN ? {bank,!re_nonzero} : index;
++ wire signed [11:0] val=sums[addr];
++ wire positive=re_nonzero ? same_i : imag_positive;
++ always @(posedge clk) if(state==CLEAR || (valid && state==RUN && (target || displaced || ctrl)))
++     sums[addr]<=state==CLEAR ? 12'd0 : positive ? val+1'b1 : val-1'b1;
++ function [11:0] abs12;input signed [11:0] a;begin abs12=a[11] ? -a : a;end endfunction
++ reg [11:0] real_abs;
++ wire [12:0] magnitude={1'b0,real_abs}+{1'b0,abs12(val)};
++ reg [12:0] minimum;
++ reg signed [11:0] first_re,first_im;
++ reg signed [12:0] total_re,total_im;
++ reg corroborated;
++ wire signed [11:0] first_component=index[0] ? first_im : first_re;
++ wire opposing=first_component[11]!=val[11] && abs12(first_component)>48 && abs12(val)>48;
++ assign angle_re={{5{total_re[12]}},total_re};assign angle_im={{5{total_im[12]}},total_im};
++ reg signed [15:0] phase;
++ reg signed [23:0] math;
++ wire signed [23:0] ext_phase={{8{phase[15]}},phase};
++ wire signed [23:0] ext_coarse={{2{source_coarse[21]}},source_coarse};
++ // A single adder converts the CORDIC angle and unwraps against the current
++ // frame's independent preamble. 229/64 is within 60 Hz at half a turn.
++ wire signed [23:0] left=index==3 ? (math>>>6) : math;
++ reg signed [23:0] right;
++ always @* case(index)
++    0:right=-(ext_phase<<<5);1:right=ext_phase<<<2;2:right=ext_phase;3:right=BIN_FRACTION_HZ;
++    4:right=-ext_coarse;
++    5:if(math>24'sd117187)right=-24'sd234375;else if(math< -24'sd117187)right=24'sd234375;else right=0;
++    default:right=ext_coarse;
++ endcase
++ wire signed [23:0] next_math=left+right;
++ always @(posedge clk) begin
++   angle_request<=0;
++   if(valid && tick[16:0]==source_tick[16:0]+17'd100000)estimated<=0;
++   if(reset) begin state<=IDLE; estimated<=0;end
++   else case(state)
++    IDLE: if(frame) begin
++      source_epoch<=epoch;source_coarse<=coarse;start_at<=epoch[16:0]+17'd3173;
++      index<=0;corroborated<=1;state<=CLEAR;
++    end
++    CLEAR: begin index<=index+1'b1;if(index==7)state<=WAIT_START;end
++    WAIT_START: if(valid && tick[16:0]==start_at-1'b1) begin pos<=0;symbol<=0;state<=RUN;end
++    RUN: if(valid) begin
++      if(pos==263) begin pos<=0;symbol<=symbol+1'b1;if(&symbol)state<=REDUCE;end
++      else pos<=pos+1'b1;
++    end
++    REDUCE: begin
++      index<=index+1'b1;
++      if(!index[0])real_abs<=abs12(val);
++      case(index)
++        0:first_re<=val;
++        1:begin first_im<=val;minimum<=magnitude;if(magnitude<=160)corroborated<=0;end
++        2:begin total_re<=$signed(val)+$signed(first_re);if(opposing)corroborated<=0;end
++        3:begin total_im<=$signed(val)+$signed(first_im);if(magnitude<minimum)minimum<=magnitude;
++                if(opposing || magnitude<=160)corroborated<=0;end
++        5,7:if(magnitude>=minimum)corroborated<=0;
++      endcase
++      if(index==7)state<=QUALIFY;
++    end
++    QUALIFY: begin
++      if(corroborated) begin angle_request<=1;timeout<=64;state<=ANGLE;end
++      else state<=IDLE;
++    end
++    ANGLE: if(angle_done)begin phase<=angle;math<={angle,8'b0};index<=0;state<=CONVERT;end
++           else if(timeout==0)state<=IDLE;else timeout<=timeout-1'b1;
++    CONVERT: begin
++      math<=next_math;index<=index+1'b1;
++      if(index==6)begin
++        if(math>=-24'sd40000 && math<=24'sd40000) begin
++          estimate<=next_math[21:0];estimated<=1;source_tick<=source_epoch;
++        end
++        state<=IDLE;
++      end
++    end
++    default: state<=IDLE;
++   endcase
++ end
++endmodule
++
++// Check the seed, alias and coarse witness with one four-bit adder.
++module handover_frequency_grade(
++    input clk, reset, start,
++    input signed [22:0] observed, input signed [21:0] seed, coarse,
++    output reg done, pass, output signed [21:0] selected_hz);
++    localparam DIFF=0, FOLD=1, COARSE=2, HZ=3;
++    reg [1:0] phase;
++    reg active, carry, below, above;
++    reg [2:0] digit;
++    reg [1:0] correction;
++    reg [23:0] work;
++    assign selected_hz=work[21:0];
++    wire [23:0] measured={observed[22],observed};
++    wire [23:0] cfo={{2{coarse[21]}},coarse};
++    wire [23:0] prior={{2{seed[21]}},seed};
++    wire [23:0] adjustment=correction==1 ? 24'd468750 :
++                           correction==2 ? -24'sd468750 : 24'd0;
++    wire subtract=phase==DIFF || phase==COARSE;
++    wire [3:0] left=phase==FOLD ? work[3:0] :
++                    phase==COARSE ? cfo[digit*4+:4] : measured[digit*4+:4];
++    wire [3:0] right=subtract ? ~prior[digit*4+:4] : adjustment[digit*4+:4];
++    wire [4:0] sum={1'b0,left}+{1'b0,right}+(digit==0 ? subtract : carry);
++    wire [23:0] low=phase==DIFF ? -24'sd234375 : phase==FOLD ? -24'sd35000 : -24'sd220000;
++    wire [23:0] high=phase==DIFF ? 24'sd234375 : phase==FOLD ? 24'sd35000 : 24'sd220000;
++    wire [3:0] bias=digit==5 ? 4'h8 : 4'h0;
++    wire [3:0] val=sum[3:0]^bias, lo=low[digit*4+:4]^bias, hi=high[digit*4+:4]^bias;
++    wire too_low=val==lo ? digit!=0 && below : val<lo;
++    wire too_high=val==hi ? digit!=0 && above : val>hi;
++    always @(posedge clk) begin
++        done<=0;
++        if(reset) active<=0;
++        else if(start) begin active<=1;phase<=DIFF;digit<=0;pass<=1;end
++        else if(active) begin
++            work<={sum[3:0],work[23:4]};
++            carry<=sum[4];below<=too_low;above<=too_high;
++            if(digit!=5) digit<=digit+1'b1;
++            else begin
++                digit<=0;phase<=phase+1'b1;
++                case(phase)
++                    DIFF: correction<=too_low ? 1 : too_high ? 2 : 0;
++                    FOLD,COARSE: if(too_low || too_high)pass<=0;
++                    HZ: begin active<=0;done<=1;end
++                endcase
++            end
++        end
++    end
++endmodule
+--- a/core/xyz_bit_decide.v
++++ b/core/xyz_bit_decide.v
+@@ -14,7 +14,7 @@
+     JOINT_DEN=22, JOINT_DIV_SETUP=23, JOINT_DIV=24, JOINT_SCALE=25,
+     PRODUCT_S=26, PRODUCT_J=27, MAG_INIT=28, MAG_ROT=29, MAG_SAVE=30,
+     NEXT_PROD=31, MEDIAN_WAIT=32, OUT_ADDR=33, OUT_WAIT=34, OUT_BIT=35,
+-    EMIT=36, PRE_NORM=37, DIV_COMPONENT=38, PROD_PRIME=39, RATIO_LOAD=40, RATIO_RUN=41;
++    EMIT=36, PRE_NORM=37, DIV_COMPONENT=38, PROD_PRIME=39, RATIO_LOAD=40, RATIO_RUN=41, DIV_PACK=42;
+   reg [5:0] state;
+   reg [7:0] k, tap, lo, hi, narrow_lo, narrow_hi;
+   reg [4:0] iter;
+@@ -110,12 +110,34 @@
+   reg signed [17:0] gain_i,gain_q;
+   reg [21:0] gain2;
+   reg divide_imag, negative;
+-  reg [49:0] remainder,div_d;
+   reg [15:0] quotient;
+   wire signed [48:0] fit_component=divide_imag?n_q:n_i;
+-  wire [49:0] abs_fit=fit_component[48]?-fit_component:fit_component;
+-  wire [50:0] global_diff={1'b0,remainder}-{1'b0,div_d};
+-  wire [15:0] qnext={quotient[14:0],~global_diff[50]};
++  // Little-endian byte-serial restoring division. Both alternatives for the
++  // next remainder are written as bytes. The final borrow selects one bank
++  // for the next quotient bit. Bits 55:50 are always zero (50-bit original).
++  reg [2:0] div_piece;
++  reg take_difference,div_borrow,absolute_carry,keep_msb,trial_msb;
++  reg [5:0] previous_abs;
++  (* ram_style="distributed" *) reg [7:0] kept[0:7],trial[0:7],divisor[0:7];
++  wire [55:0] raw_num={{7{fit_component[48]}},fit_component};
++  wire [55:0] raw_d={6'd0,den[46:0],3'd0};
++  wire [55:0] raw_twice_d={6'd0,den[45:0],4'd0};
++  wire [7:0] byte_mask=div_piece==6 ? 8'h03 : 8'hff;
++  wire [7:0] num_byte=raw_num[div_piece*8+:8];
++  wire [8:0] abs_byte={1'b0,(num_byte ^ {8{negative}})}+
++                            (div_piece==0 ? negative : absolute_carry);
++  wire [7:0] initial_byte={abs_byte[1:0],previous_abs} & byte_mask;
++  wire [7:0] numerator=state==DIV_PACK ? initial_byte :
++                               (take_difference ? trial[div_piece] : kept[div_piece]);
++  wire [7:0] denominator=state==DIV_PACK ? raw_twice_d[div_piece*8+:8] : divisor[div_piece];
++  wire [8:0] difference={1'b0,numerator}-{1'b0,denominator}-div_borrow;
++  wire [15:0] qnext={quotient[14:0],~difference[8]};
++  always @(posedge clk) begin
++    if(state==DIV_PACK) divisor[div_piece]<=raw_d[div_piece*8+:8];
++    if(state==DIV_PACK || state==DIV_RUN)
++      kept[div_piece]<=state==DIV_PACK ? initial_byte : ({numerator[6:0],keep_msb} & byte_mask);
++    if(state==DIV_RUN) trial[div_piece]<={difference[6:0],trial_msb} & byte_mask;
++  end
+   wire signed [17:0] signed_qnext=negative ? -$signed({1'b0,qnext}):$signed({1'b0,qnext});
+ 
+   // The same four pipelined multipliers serve all complex rotations, window
+@@ -163,11 +185,13 @@
+   endfunction
+   reg [31:0] s_proj,j_proj;
+   // 1686/1024 approximates the 14-stage CORDIC magnitude gain (1.646760254).
+-  function [31:0] project(input [31:0] m);
+-    reg [42:0] scaled;
+-    begin scaled=m*11'd1686; project=(scaled+512)>>10; end
+-  endfunction
+-  wire [31:0] scaled_projection=project(project_in);
++  // Four input bits per spare CORDIC step leave all 14 rotations intact.
++  // Start with the rounding constant. After eight digits, the top carry and
++  // the emitted 32 low bits reproduce (m*1686+512)>>10, truncated to 32 bits.
++  reg [10:0] project_carry;
++  (* use_dsp="no" *) wire [14:0] project_digit=project_in[3:0]*11'd1686+project_carry;
++  wire [31:0] project_shift={project_digit[3:0],project_in[31:4]};
++  wire [31:0] scaled_projection={project_digit[13:4],project_shift[31:10]};
+   reg ratio_output, ratio_short, ratio_double, ratio_both;
+   reg [2:0] ratio_piece;
+   reg signed [6:0] ratio_carry;
+@@ -351,20 +375,33 @@
+         // Thus the estimator is 64*N/den. Fit each signed Q12 component over
+         // [-16,16). Out-of-range numerical fits conservatively erase this frame.
+         if(den<=0) state<=EMIT;
+-        else begin divide_imag<=0;div_d<=den<<3;state<=DIV_COMPONENT;end
++        else begin divide_imag<=0;state<=DIV_COMPONENT;end
+       end
+       DIV_COMPONENT: begin
+-        if((abs_fit<<6)>=(div_d<<1)) state<=EMIT;
+-        else begin
+-          remainder<=abs_fit<<6;negative<=fit_component[48];quotient<=0;iter<=0;state<=DIV_RUN;
++        negative<=fit_component[48];previous_abs<=0;div_piece<=0;div_borrow<=0;
++        quotient<=0;iter<=0;state<=DIV_PACK;
++      end
++      DIV_PACK: begin
++        previous_abs<=abs_byte[7:2];absolute_carry<=abs_byte[8];
++        div_piece<=div_piece+1'b1;div_borrow<=difference[8];
++        if(div_piece==6) begin
++          if(!difference[8]) state<=EMIT;
++          else begin
++            div_piece<=0;div_borrow<=0;keep_msb<=0;trial_msb<=0;
++            take_difference<=0;state<=DIV_RUN;
++          end
+         end
+       end
+       DIV_RUN: begin
+-        remainder<=(global_diff[50]?remainder:global_diff[49:0])<<1;
+-        quotient<=qnext;iter<=iter+1'b1;
+-        if(iter==15 && !divide_imag) begin
+-          gain_i<=signed_qnext;divide_imag<=1;state<=DIV_COMPONENT;
+-        end else if(iter==15) begin gain_q<=signed_qnext;state<=GAIN_SQ;end
++        div_borrow<=difference[8];keep_msb<=numerator[7];trial_msb<=difference[7];
++        div_piece<=div_piece+1'b1;
++        if(div_piece==6) begin
++          div_piece<=0;div_borrow<=0;keep_msb<=0;trial_msb<=0;
++          take_difference<=!difference[8];quotient<=qnext;iter<=iter+1'b1;
++          if(iter==15 && !divide_imag) begin
++            gain_i<=signed_qnext;divide_imag<=1;state<=DIV_COMPONENT;
++          end else if(iter==15) begin gain_q<=signed_qnext;state<=GAIN_SQ;end
++        end
+       end
+       GAIN_SQ: state<=GAIN_SAVE;
+       GAIN_SAVE: begin gain2<=(m0+m1+2048)>>>12; k<=0;state<=PROD_PRIME;end
+@@ -387,19 +424,24 @@
+       MAG_INIT: begin
+         j_re<=m0+m1;j_im<=m2-m3;
+         cx<=$signed({1'b0,abs32(s_re)});cy<=$signed({1'b0,abs32(s_im)});
+-        project_in<=abs32(s_re);
++        project_in<=abs32(s_re);project_carry<=512;
+         iter<=0;second_half<=0;second_reader<=0;state<=MAG_ROT;
+       end
+       MAG_ROT: begin
+         if(!second_half) begin
+           new_x<=add_result;second_half<=1;
+-          if(!second_reader) s_proj<=scaled_projection;else j_proj<=scaled_projection;
++          if(iter<8) begin
++            project_in<=project_shift;project_carry<=project_digit[14:4];
++            if(iter==7) begin
++              if(!second_reader) s_proj<=scaled_projection;else j_proj<=scaled_projection;
++            end
++          end
+         end else begin
+           second_half<=0;iter<=iter+1'b1;cx<=new_x;cy<=add_result;
+           if(iter==13 && !second_reader) begin
+             mag_s<=new_x;second_reader<=1;iter<=0;
+             cx<=$signed({1'b0,abs32(j_re)});cy<=$signed({1'b0,abs32(j_im)});
+-            project_in<=abs32(j_re);
++            project_in<=abs32(j_re);project_carry<=512;
+           end else if(iter==13) begin mag_j<=new_x; ratio_output<=0;ratio_short<=0;state<=RATIO_LOAD;end
+         end
+       end
+@@ -408,7 +450,7 @@
+         if(k==255) begin med_finish<=1;state<=MEDIAN_WAIT;end
+         else begin k<=k+1'b1;state<=PROD_PRIME;end
+       end
+-      MEDIAN_WAIT: if(med_done) begin frame_median_j<=med_j;frame_median_s<=med_s;k<=0;state<=OUT_ADDR;end
++      MEDIAN_WAIT: if(med_done) begin frame_median_j<=med_j;frame_median_s<=med_s;k<=0;state<=OUT_WAIT;end
+       OUT_ADDR: state<=OUT_WAIT;
+       OUT_WAIT: begin ratio_output<=1;ratio_short<=0;state<=RATIO_LOAD;end
+       RATIO_LOAD: begin
+@@ -432,7 +474,9 @@
+         end
+       end
+       OUT_BIT: begin
+-        if(k==255) state<=EMIT;else begin k<=k+1'b1;state<=OUT_ADDR;end
++        // The score and geometry memories need one read cycle, supplied by
++        // OUT_WAIT. Reclaim the two 103-cycle divider expansions exactly.
++        if(k==255) state<=EMIT;else begin k<=k+1'b1;state<=k<205 ? OUT_WAIT : OUT_ADDR;end
+       end
+       EMIT: begin done<=1;state<=IDLE;end
+       default:state<=IDLE;
+--- a/hdl/library/axi_tdd/axi_tdd_counter.sv
++++ b/hdl/library/axi_tdd/axi_tdd_counter.sv
+@@ -157,12 +157,17 @@
+     endcase
+   end
+ 
++  // In REGISTER_WIDTH-bit modular arithmetic, count == end-1 iff
++  // count+1 == end, including a zero endpoint at the unsigned wrap.
++  logic [REGISTER_WIDTH-1:0] counter_next;
++  assign counter_next = tdd_counter + 1'b1;
++
+   // TDD control signals
+   always @(posedge clk) begin
+     if (resetn == 1'b0) begin
+       tdd_delay_done <= 1'b0;
+     end else begin
+-      if (tdd_counter == (tdd_startup_delay - 1'b1)) begin
++      if (counter_next == tdd_startup_delay) begin
+         tdd_delay_done <= 1'b1;
+       end else begin
+         tdd_delay_done <= 1'b0;
+@@ -186,7 +191,7 @@
+     if (resetn == 1'b0) begin
+       tdd_endof_frame <= 1'b0;
+     end else begin
+-      if (tdd_counter == (tdd_frame_length - 1'b1)) begin
++      if (counter_next == tdd_frame_length) begin
+         tdd_endof_frame <= 1'b1;
+       end else begin
+         tdd_endof_frame <= 1'b0;
+@@ -213,10 +218,10 @@
+         tdd_counter <= '0;
+       end else begin
+         if (tdd_cstate == WAITING) begin
+-          tdd_counter <= (tdd_delay_done == 1'b1) ? '0 : tdd_counter + 1'b1;
++          tdd_counter <= (tdd_delay_done == 1'b1) ? '0 : counter_next;
+         end else begin
+           if (tdd_cstate == RUNNING) begin
+-            tdd_counter <= (tdd_endof_frame == 1'b1) ? '0 : tdd_counter + 1'b1;
++            tdd_counter <= (tdd_endof_frame == 1'b1) ? '0 : counter_next;
+           end else begin
+             tdd_counter <= '0;
+           end

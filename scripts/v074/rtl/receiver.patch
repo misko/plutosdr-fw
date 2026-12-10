@@ -1,0 +1,3525 @@
+--- a/core/sync_refine_cfo.v
++++ b/core/sync_refine_cfo.v
+@@ -276,28 +276,15 @@
+ `endif
+ endmodule
+ module cfo_score_store(input clk,write_enable,input [9:0] addr,input [31:0] wdata,output [31:0] rdata);
+-`ifdef SYNTHESIS
+-  wire [31:0] result;
+-  RAMB36E1 #(.RAM_MODE("TDP"),.READ_WIDTH_A(36),.WRITE_WIDTH_A(36),
+-    .READ_WIDTH_B(0),.WRITE_WIDTH_B(0),.DOA_REG(0),.DOB_REG(0),
+-    .WRITE_MODE_A("NO_CHANGE"),.WRITE_MODE_B("NO_CHANGE")) storage(
+-    .CLKARDCLK(clk),.CLKBWRCLK(clk),.ENARDEN(1'b1),.ENBWREN(1'b0),
+-    .ADDRARDADDR({1'b0,addr,5'b00000}),.ADDRBWRADDR(16'b0),
+-    .DIADI(wdata),.DIPADIP(4'd0),.WEA({4{write_enable}}),
+-    .DIBDI(32'd0),.DIPBDIP(4'd0),.WEBWE(8'd0),
+-    .DOADO(result),.DOPADOP(),.DOBDO(),.DOPBDOP(),
+-    .CASCADEINA(1'b0),.CASCADEINB(1'b0),.REGCEAREGCE(1'b0),.REGCEB(1'b0),
+-    .RSTRAMARSTRAM(1'b0),.RSTRAMB(1'b0),.RSTREGARSTREG(1'b0),.RSTREGB(1'b0),
+-    .INJECTSBITERR(1'b0),.INJECTDBITERR(1'b0));
+-  assign rdata=result[31:0];
+-`else
+-  reg [31:0] history[0:1023],out;
++  // The timing search supplies a zero-extended six-bit address. Keep all
++  // 64 accessible words with the original no-change-on-write timing.
++  (* ram_style="distributed" *) reg [31:0] history[0:63];
++  reg [31:0] out;
+   always @(posedge clk) begin
+-    if(write_enable) history[addr]<=wdata;
+-    else out<=history[addr];
++    if(write_enable) history[addr[5:0]]<=wdata;
++    else out<=history[addr[5:0]];
+   end
+   assign rdata=out;
+-`endif
+ endmodule
+ 
+ 
+@@ -1598,7 +1585,7 @@
+ 
+ 
+ module cfo_offset_lookup(input clk,input [6:0] addr,output reg signed [19:0] hz);
+-  (* rom_style="block" *) reg signed [19:0] lut[0:127];
++  (* rom_style="distributed" *) reg signed [19:0] lut[0:127];
+   initial begin
+     lut[  0] = 20'hf4480;
+     lut[  1] = 20'hf5038;
+--- a/core/xyz_bit_decide.v
++++ b/core/xyz_bit_decide.v
+@@ -94,11 +94,20 @@
+   wire signed [15:0] wd_i=wave[31:16],wd_q=wave[15:0];
+   always @(posedge clk) wave<=wave_mem[wave_addr];
+ 
+-  reg signed [24:0] hs_i,hs_q,cs_i,cs_q,short_i,short_q;
++  wire signed [24:0] hs_i,hs_q,cs_i,cs_q,short_i,short_q;
+   reg [23:0] esum;
+   reg signed [17:0] center_ci,center_cq;
+   reg [13:0] center_e;
+   reg signed [15:0] center_di,center_dq;
++  wire sum_clear=!rst && !start && state==WIN_INIT && covered_now;
++  wire sum_add=!rst && !start && state==WIN_ADD;
++  wire short_add=sum_add && tap>=narrow_lo && tap<=narrow_hi;
++  reader_accumulator #(25,16) hs_i_acc(clk,sum_clear,sum_add,1'b0,ws_i,hs_i);
++  reader_accumulator #(25,16) hs_q_acc(clk,sum_clear,sum_add,1'b0,ws_q,hs_q);
++  reader_accumulator #(25,18) cs_i_acc(clk,sum_clear,sum_add,1'b0,wc_i,cs_i);
++  reader_accumulator #(25,18) cs_q_acc(clk,sum_clear,sum_add,1'b0,wc_q,cs_q);
++  reader_accumulator #(25,16) short_i_acc(clk,sum_clear,short_add,1'b0,ws_i,short_i);
++  reader_accumulator #(25,16) short_q_acc(clk,sum_clear,short_add,1'b0,ws_q,short_q);
+   wire [7:0] long_n=hi-lo+1'b1, short_n=narrow_hi-narrow_lo+1'b1;
+   wire [16:0] recip_l,recip_s;
+   xyz_bit_recip rlong(clk,long_n,recip_l), rshort(clk,short_n,recip_s);
+@@ -347,15 +356,14 @@
+           narrow_lo<=max8(run_lo,k<8?8'd0:k-8'd8);
+           narrow_hi<=min8(run_hi,k>247?8'd255:k+8'd8);
+           wave_addr<=clip_lo;tap<=clip_lo;
+-          hs_i<=0;hs_q<=0;cs_i<=0;cs_q<=0;short_i<=0;short_q<=0;esum<=0;
++          esum<=0;
+           state<=WIN_PRIME;
+         end else if(k==255) state<=DIV_SETUP;
+         else k<=k+1'b1;
+       end
+       WIN_PRIME: begin wave_addr<=wave_addr+1'b1;state<=WIN_ADD;end
+       WIN_ADD: begin
+-        hs_i<=hs_i+ws_i;hs_q<=hs_q+ws_q;cs_i<=cs_i+wc_i;cs_q<=cs_q+wc_q;esum<=esum+we;
+-        if(tap>=narrow_lo && tap<=narrow_hi) begin short_i<=short_i+ws_i;short_q<=short_q+ws_q;end
++        esum<=esum+we;
+         if(tap==k) begin center_ci<=wc_i;center_cq<=wc_q;center_e<=we;center_di<=wd_i;center_dq<=wd_q;end
+         tap<=tap+1'b1;wave_addr<=wave_addr+1'b1;
+         if(tap==hi) state<=AVG_A;
+--- a/core/xyz_extract_native.v
++++ b/core/xyz_extract_native.v
+@@ -5,10 +5,10 @@
+   input wire clk, rst, arm, sample_valid,
+   input wire [63:0] sample_counter,
+   input wire signed [15:0] iq_i, iq_q,
+-  input wire accept,
++  input wire accept, hold_read,
+   input wire signed [31:0] event_cfo,
+   input wire [63:0] event_start,
+-  output reg busy,
++  output reg busy, output wire history_ready,
+   output wire out_valid,
+   output reg [9:0] out_index,
+   output reg signed [15:0] out_i, out_q,
+@@ -17,20 +17,39 @@
+   // Recording runs independently of arm. FSY1 guarantees a complete fresh PSS
+   // before it reports an event. At first read the oldest sample is <800 old.
+   (* ram_style="block" *) reg [23:0] history [0:1023];
++  // One blind frame can keep the native history while a guided row finishes.
++  // Hold the write port from the last needed sample through the last read.
++  reg frozen;
++  // A different carrier's next prior may straddle a previously frozen interval
++  // if ADC valid paused while the FFT ran. One complete counter-bit-10 low
++  // phase establishes at least 1024 consecutive fresh native samples.
++  reg [1:0] recovery;
++  assign history_ready = recovery==0;
+   always @(posedge clk)
+-    if (sample_valid) history[sample_counter[9:0]] <= {iq_q[11:0], iq_i[11:0]};
++    if (sample_valid && !frozen) history[sample_counter[9:0]] <= {iq_q[11:0], iq_i[11:0]};
+ 
+-  localparam IDLE=0, MULTIPLY=1, STEP=2, PREPARE=3, WAIT_END=4, READ=5, DRAIN=6;
++  localparam IDLE=0, MULTIPLY=1, STEP=2, PREPARE=3, WAIT_END=4, READ=5, DRAIN=6, HELD=7;
+   reg [2:0] state;
+   reg [9:0] end_addr, read_addr, index;
+   reg signed [22:0] cfo;
+   (* use_dsp="yes" *) reg signed [38:0] step_product;
+   reg [23:0] phase_step, gap_step, phase;
+   wire reading = state==READ && arm && !rst;
++  always @(posedge clk) begin
++    if (rst || !arm) recovery<=0;
++    else if (frozen && state==READ && index==767) recovery<=1;
++    else if (sample_valid) case (recovery)
++      1: if (sample_counter[10]) recovery<=2;
++      2: if (!sample_counter[10]) recovery<=3;
++      3: if (sample_counter[10]) recovery<=0;
++      default: recovery<=0;
++    endcase
++  end
+   // 18325/65536 approximates 2^24 / 60e6. Rounding happens in signed arithmetic.
+   always @(posedge clk) begin
+     if (rst || !arm) begin
+       busy <= 0;
++      frozen <= 0;
+       state <= IDLE;
+     end else case (state)
+       IDLE: if (accept) begin
+@@ -50,7 +69,11 @@
+       end
+       // Native valid instants advance the hardware counter by exactly one.
+       // All 768 requested samples have reached history when this comparison fires.
+-      WAIT_END: if (sample_valid && sample_counter[9:0]==end_addr) state <= READ;
++      WAIT_END: if (sample_valid && sample_counter[9:0]==end_addr) begin
++        if (hold_read) begin frozen <= 1; state <= HELD; end
++        else state <= READ;
++      end
++      HELD: if (!hold_read) state <= READ;
+       READ: begin
+         if (&index[7:0]) begin
+           read_addr <= read_addr + 10'd9;
+@@ -60,7 +83,7 @@
+           phase <= phase + phase_step;
+         end
+         index <= index + 1'b1;
+-        if (index==10'd767) state <= DRAIN;
++        if (index==10'd767) begin state <= DRAIN; frozen <= 0; end
+       end
+       DRAIN: if (out_last) begin state<=IDLE; busy<=0; end
+       default: begin state<=IDLE; busy<=0; end
+--- a/core/xyz_fft_frontend.v
++++ b/core/xyz_fft_frontend.v
+@@ -1,11 +1,13 @@
+ // Fixed-grid native-rate receive FFT. The input stream supplies three consecutive
+ // 256-sample CFO-corrected symbols in signed ADC counts with three fraction bits.
+-module xyz_fft_frontend(
++module xyz_fft_frontend #(parameter EXTERNAL_MAC=0) (
+  input clk, input rst, input id_mode,
+  input sample_valid, input [9:0] sample_index,
+  input signed [15:0] sample_i, input signed [15:0] sample_q,
+  output reg bin_valid, output reg [1:0] bin_symbol, output reg [7:0] bin_index,
+- output reg signed [23:0] bin_i, output reg signed [23:0] bin_q
++ output reg signed [23:0] bin_i, output reg signed [23:0] bin_q,
++ output signed [24:0] mac_ai,mac_aq, output signed [17:0] mac_bi,mac_bq,
++ output [1:0] mac_bias, input signed [47:0] mac_re,mac_im
+ );
+ // Generated by fft_rotation.py; local sample index is relative to frame_start.
+ function [35:0] id_d24_fft_rotation;
+@@ -948,10 +950,9 @@
+  reg [35:0] rot;
+  reg [9:0] in_addr, prod_addr, load_addr;
+  reg in_valid, prod_valid, load_valid;
+- reg signed [33:0] irr, iqi, iri, iqr;
++ wire signed [47:0] shared_re,shared_im;
+  reg signed [24:0] load_i, load_q;
+- wire signed [34:0] mix_i = $signed(irr) - $signed(iqi);
+- wire signed [34:0] mix_q = $signed(iri) + $signed(iqr);
++
+  always @(posedge clk) begin
+   in_valid <= sample_valid && !rst;
+   prod_valid <= in_valid && !rst;
+@@ -962,12 +963,8 @@
+   rot <= rotation_rom[{id_mode,sample_index}];
+   in_i <= sample_i;
+   in_q <= sample_q;
+-  irr <= in_i * $signed(rot[35:18]);
+-  iqi <= in_q * $signed(rot[17:0]);
+-  iri <= in_i * $signed(rot[17:0]);
+-  iqr <= in_q * $signed(rot[35:18]);
+-  load_i <= (mix_i + 35'sd16384) >>> 15;
+-  load_q <= (mix_q + 35'sd16384) >>> 15;
++  load_i <= shared_re[39:15];
++  load_q <= shared_im[39:15];
+  end
+ 
+  localparam WAIT_INPUT=0, READ_PAIR=1, MULTIPLY=2, ROTATE=3, WRITE_PAIR=4, EMIT=5;
+@@ -983,11 +980,11 @@
+  wire [7:0] upper = lower | half_size;
+  reg [35:0] phase;
+  reg signed [24:0] a_i, a_q, t_i, t_q;
+- reg signed [42:0] brr, bqi, bri, bqr;
+- wire signed [43:0] sum_i = $signed(brr) - $signed(bqi);
+- wire signed [43:0] sum_q = $signed(bri) + $signed(bqr);
+- wire signed [24:0] low_i = a_i + t_i, low_q = a_q + t_q;
+- wire signed [24:0] high_i = a_i - t_i, high_q = a_q - t_q;
++ wire signed [24:0] low_i,low_q,high_i,high_q;
++ rx_slice_alu #(25,0) butterfly_low_i(a_i,t_i,low_i);
++ rx_slice_alu #(25,0) butterfly_low_q(a_q,t_q,low_q);
++ rx_slice_alu #(25,1) butterfly_high_i(a_i,t_i,high_i);
++ rx_slice_alu #(25,1) butterfly_high_q(a_q,t_q,high_q);
+ 
+  wire [9:0] address_a = state==WAIT_INPUT ? load_addr :
+                         {symbol,(state==EMIT ? emit_index : lower)};
+@@ -995,45 +992,43 @@
+  wire write_a = !rst && ((state==WAIT_INPUT && load_valid) || state==WRITE_PAIR);
+  wire write_b = !rst && state==WRITE_PAIR;
+  wire [49:0] write_data_a = state==WAIT_INPUT ? {load_i,load_q} : {low_i,low_q};
+- // Butterfly partners differ in exactly one index bit. Parity banking puts
+- // them in separate single-port RAMs in every stage, including the last.
+- wire swap = ^address_a[7:0];
+- wire [8:0] slot_a = {address_a[9:8],address_a[6:0]};
+- wire [8:0] slot_b = {address_b[9:8],address_b[6:0]};
+- wire [8:0] even_addr = swap ? slot_b : slot_a;
+- wire [8:0] odd_addr = swap ? slot_a : slot_b;
+- wire [49:0] write_data_b = {high_i,high_q};
+- wire [49:0] even_data = swap ? write_data_b : write_data_a;
+- wire [49:0] odd_data = swap ? write_data_a : write_data_b;
+- wire even_write = swap ? write_b : write_a;
+- wire odd_write = swap ? write_a : write_b;
+- (* ram_style="block" *) reg [49:0] even_ram[0:511], odd_ram[0:511];
+- reg [49:0] read_even,read_odd;
+- reg read_swap;
++ // During a butterfly, half_size sets one new address bit in the upper
++ // operand. Writes use the two distinct addresses on dedicated RAM ports.
++ // Loading writes port A alone; output uses only its synchronous read.
++ (* ram_style="block" *) reg [49:0] fft_ram[0:1023];
++ reg [49:0] read_a, read_b;
+  always @(posedge clk) begin
+-  if(even_write) even_ram[even_addr] <= even_data;
+-  if(odd_write) odd_ram[odd_addr] <= odd_data;
+-  read_even <= even_ram[even_addr];
+-  read_odd <= odd_ram[odd_addr];
+-  read_swap <= swap;
++  if(write_a) fft_ram[address_a] <= write_data_a;
++  read_a <= fft_ram[address_a];
+  end
+- wire [49:0] read_a = read_swap ? read_odd : read_even;
+- wire [49:0] read_b = read_swap ? read_even : read_odd;
++ always @(posedge clk) begin
++  if(write_b) fft_ram[address_b] <= {high_i,high_q};
++  read_b <= fft_ram[address_b];
++ end
+  wire signed [24:0] ra_i = read_a[49:25], ra_q = read_a[24:0];
+  wire signed [24:0] rb_i = read_b[49:25], rb_q = read_b[24:0];
++ // Rotation load and butterflies occupy disjoint states. Select the bias
++ // on the subsequent product clock, exactly as in their original rounding.
++ assign mac_ai = state==MULTIPLY ? rb_i : in_i;
++ assign mac_aq = state==MULTIPLY ? rb_q : in_q;
++ assign mac_bi = state==MULTIPLY ? phase[35:18] : rot[35:18];
++ assign mac_bq = state==MULTIPLY ? phase[17:0] : rot[17:0];
++ assign mac_bias = state==ROTATE ? 2'd2 : 2'd1;
++ generate if(EXTERNAL_MAC)begin
++    assign shared_re=mac_re; assign shared_im=mac_im;
++ end else begin
++    rx_complex_mac local_mac(clk,mac_ai,mac_aq,mac_bi,mac_bq,mac_bias,1'b0,shared_re,shared_im);
++ end endgenerate
+  always @(posedge clk) begin
+   phase <= twiddle_rom[phase_index];
+   if(state==MULTIPLY) begin
+    a_i <= ra_i;
+    a_q <= ra_q;
+-   brr <= rb_i * $signed(phase[35:18]);
+-   bqi <= rb_q * $signed(phase[17:0]);
+-   bri <= rb_i * $signed(phase[17:0]);
+-   bqr <= rb_q * $signed(phase[35:18]);
++
+   end
+   if(state==ROTATE) begin
+-   t_i <= (sum_i + 44'sd32768) >>> 16;
+-   t_q <= (sum_q + 44'sd32768) >>> 16;
++   t_i <= shared_re[40:16];
++   t_q <= shared_im[40:16];
+   end
+   emit_pending <= state==EMIT && !rst;
+   pending_index <= emit_index;
+@@ -1085,3 +1080,26 @@
+   endcase
+  end
+ endmodule
++
++// Use the DSP A:B bypass for the butterfly's fixed-width sum or difference.
++module rx_slice_alu #(parameter WIDTH=25,parameter SUBTRACT=0)
++  (input [WIDTH-1:0] base,term,output [WIDTH-1:0] result);
++`ifdef SYNTHESIS
++    wire [47:0] ab={{(48-WIDTH){1'b0}},term};
++    wire [47:0] p;
++    DSP48E1 #(.AREG(0),.ACASCREG(0),.BREG(0),.BCASCREG(0),.ADREG(0),.DREG(0),
++      .CREG(0),.MREG(0),.PREG(0),.OPMODEREG(0),.ALUMODEREG(0),.INMODEREG(0),
++      .CARRYINREG(0),.CARRYINSELREG(0),.USE_MULT("NONE")) add(
++      .CLK(1'b0),.A(ab[47:18]),.B(ab[17:0]),.C({{(48-WIDTH){1'b0}},base}),.D(25'd0),
++      .ACIN(30'd0),.BCIN(18'd0),.PCIN(48'd0),.P(p),.INMODE(5'd0),.OPMODE(7'b0110011),
++      .ALUMODE(SUBTRACT ? 4'b0011 : 4'b0000),.CARRYINSEL(3'd0),.CARRYIN(1'b0),
++      .CARRYCASCIN(1'b0),.MULTSIGNIN(1'b0),.CEA1(1'b0),.CEA2(1'b0),.CEAD(1'b0),
++      .CEB1(1'b0),.CEB2(1'b0),.CEC(1'b0),.CED(1'b0),.CECTRL(1'b0),.CEALUMODE(1'b0),
++      .CEINMODE(1'b0),.CEM(1'b0),.CEP(1'b0),.CECARRYIN(1'b0),.RSTA(1'b0),
++      .RSTALLCARRYIN(1'b0),.RSTALUMODE(1'b0),.RSTB(1'b0),.RSTC(1'b0),.RSTCTRL(1'b0),
++      .RSTD(1'b0),.RSTINMODE(1'b0),.RSTM(1'b0),.RSTP(1'b0));
++    assign result=p[WIDTH-1:0];
++`else
++    assign result=SUBTRACT ? base-term : base+term;
++`endif
++endmodule
+--- a/wrapper/sync_recorder_axi.v
++++ b/wrapper/sync_recorder_axi.v
+@@ -103,7 +103,7 @@
+  reg [6:0] event_count;
+  reg [31:0] dropped;
+  reg [4:0] write_word;
+- reg [2:0] seal_word;
++ reg [3:0] seal_word;
+  // 2^23 > longest supported dwell. The external counter increments once for
+  // every native valid sample. It may pause across arbitrary l_clk cycles.
+  wire expired=(mode!=0 && sample_counter[22:0]==deadline);
+@@ -126,26 +126,30 @@
+    last_allowed<=deadline-(edge_mode ? 23'd42240 : 23'd792);
+    wraps<=first_allowed>last_allowed;
+  end
+- wire accept, candidate, ready;
++ wire accept, candidate, missed_event, ready;
+  wire [31:0] result_word;
++ wire [31:0] first_forecast_time, first_forecast_trace;
++ wire commit=writing && write_word==(mode==0 ? 5'd15 : 5'd31);
+  processed_rx #(.HAS_ID(HAS_ID),.HAS_EDGE(HAS_EDGE)) engines(
++   .visit_start(state==IDLE && arm_sync[2]), .row_commit(commit), .room_for_queued(event_count!=7'd95),
++   .first_forecast_time(first_forecast_time),.first_forecast_trace(first_forecast_trace),
+    .cue(cue_sync),.cue_address(cue_address),.cue_data(cue_data),
+    .clk(l_clk), .rst(l_rst), .arm(armed_detector), .gate(processing), .mode(mode),
+    .first_allowed(first_allowed), .last_allowed(last_allowed), .wraps(wraps),
+    .finish_input(finish_input), .drain_busy(engine_busy),
+    .in_flight(in_flight), .sample_valid(sample_valid && (state==IDLE || window_open)), .sample_counter(sample_counter),
+    .iq_i(iq_i), .iq_q(iq_q), .word_index(write_word),
+-   .candidate(candidate), .accept(accept), .ready(ready), .word(result_word));
+- wire commit=writing && write_word==(mode==0 ? 5'd15 : 5'd31);
++   .candidate(candidate), .missed_event(missed_event), .accept(accept), .ready(ready), .word(result_word));
+  reg [31:0] seal_data;
+  always @* case (seal_word)
+    0: seal_data=event_count; 1: seal_data=dropped; 2: seal_data=partial; 3: seal_data=full;
+    4: seal_data=started_at[31:0]; 5: seal_data=started_at[63:32];
+-   6: seal_data=ended_at[31:0]; default: seal_data=ended_at[63:32];
++   6: seal_data=ended_at[31:0]; 7: seal_data=ended_at[63:32];
++   8: seal_data=first_forecast_time; default: seal_data=first_forecast_trace;
+  endcase
+  wire sealing=(state==SEAL);
+  wire [11:0] wr_addr=sealing ? HEADER+seal_word : {event_count,write_word};
+- (* ram_style="block" *) reg [31:0] record_mem[0:3079];
++ (* ram_style="block" *) reg [31:0] record_mem[0:3081];
+  always @(posedge l_clk) if ((processing && writing) || sealing)
+    record_mem[wr_addr]<=sealing ? seal_data : result_word;
+  always @(posedge l_clk) begin
+@@ -162,7 +166,7 @@
+        seal_word<=0; state<=SEAL;
+      end else begin
+        if (accept) in_flight<=1;
+-       if (candidate && !accept && !(&dropped)) dropped<=dropped+1'b1;
++       if (missed_event && !(&dropped)) dropped<=dropped+1'b1;
+        if (ready && !writing) begin writing<=1; write_word<=0; end
+        if (writing) write_word<=write_word+1'b1;
+        if (state==CAPTURE && expired) begin
+@@ -186,7 +190,7 @@
+          end
+        end
+      end
+-     SEAL: begin seal_word<=seal_word+1'b1; if (&seal_word) state<=PUBLISH; end
++     SEAL: begin seal_word<=seal_word+1'b1; if (seal_word==4'd9) state<=PUBLISH; end
+      PUBLISH: begin active_rx<=0; state<=HOLD; end
+      HOLD: if (!arm_sync[2]) state<=IDLE;
+      default: state<=IDLE;
+@@ -225,6 +229,8 @@
+      16'h08: rd_addr=HEADER+3;
+      16'h10: rd_addr=HEADER+1;
+      16'h34: rd_addr=HEADER+2;
++     16'h84: rd_addr=HEADER+8;
++     16'h88: rd_addr=HEADER+9;
+      default: rd_addr=HEADER;
+    endcase
+  end
+@@ -248,7 +254,7 @@
+          16'h04: direct<={31'b0,arm_level};
+          16'h08: begin direct<={30'b0,completed,active_sync[2]}; if (completed) rd_source<=STATUS; end
+          16'h0c: if (completed) direct<=frozen_count;
+-         16'h10,16'h34: if (completed) rd_source<=WORD;
++         16'h10,16'h34,16'h84,16'h88: if (completed) rd_source<=WORD;
+          16'h14: direct<=40;
+          16'h1c: direct<=16;
+          16'h30: direct<=32'h00010001;
+@@ -294,7 +300,9 @@
+     input [22:0] first_allowed, last_allowed, output drain_busy,
+     input [2:0] mode, input signed [15:0] iq_i, iq_q,
+     input [63:0] sample_counter, input [4:0] word_index,
+-    output candidate, accept, ready, output reg [31:0] word
++    input visit_start, row_commit, room_for_queued,
++    output [31:0] first_forecast_time, first_forecast_trace,
++    output candidate, missed_event, accept, ready, output reg [31:0] word
+ );
+     wire id = HAS_ID && mode == 2;
+     wire edge_mode = HAS_EDGE && (mode == 3 || mode == 4);
+@@ -334,60 +342,86 @@
+         .start(edge_mode ? edge_angle_start : (native_angle_start || cp_grant)),
+         .re(edge_mode ? edge_angle_re : (cp_grant ? cp_re : native_angle_re)),.im(edge_mode ? edge_angle_im : (cp_grant ? cp_im : native_angle_im)),
+         .done(shared_angle_done),.angle(shared_angle_result));
+-    wire guide_request, guide_done,guide_enable,guide_feed,guide_group,guide_i,guide_q;
+-    wire signed [9:0] guide_correction;
+-    wire signed [21:0] guide_local_hz,guide_seed_hz;
+-    wire signed [7:0] dot_re,dot_im;
+-    handover_native_frame_sync detector(.guide_enable(guide_enable),.guide_feed(guide_feed),
+-        .guide_group(guide_group),.guide_i(guide_i),.guide_q(guide_q),
+-        .guide_request(guide_request),.guide_adjust(guide_correction),.guide_hz(guide_seed_hz),
+-        .guide_done(guide_done),.dot_re(dot_re),.dot_im(dot_im),.angle_start(native_angle_start),.angle_re(native_angle_re),.angle_im(native_angle_im),.angle_done(shared_angle_done && !cp_owner),.angle_result(shared_angle_result),.clk(clk), .rst(rst), .arm(sync_arm), .valid(sample_valid),
++    wire [63:0] guide_start;
++    wire [1:0] guide_slot;
++    wire [9:0] guide_quality;
++    wire signed [21:0] guide_seed_hz,guide_local_hz;
++    wire guide_ready, private_offer, forecast_judged;
++    wire [2:0] forecast_detail;
++    wire strong_sample_write;
++    reg private_pending, public_seen, deferred_start, row_strong;
++    wire private_complete, private_pass;
++    wire confirm_private=private_pending && private_complete && private_pass;
++    wire normal_accept, private_start, interrupt_private, discard_private;
++    wire decode_start, queue_offer, queue_launch, history_ready;
++    reg queued, queued_cp;
++    wire native_blocked;
++    reg row_guided;
++    wire private_reset=interrupt_private || discard_private;
++    reg [63:0] stamp, phase, period;
++    reg [31:0] cfo, acquired;
++    // The native publisher already holds a complete blind observation. Lock its
++    // metadata while this observation owns the history instead of making a copy.
++    handover_native_frame_sync detector(.hold_publication(queued || queue_offer),
++        .blocked_publication(native_blocked),.guide_enable(1'b0),.guide_feed(1'b0),
++        .guide_group(1'b0),.guide_i(1'b0),.guide_q(1'b0),
++        .guide_request(1'b0),.guide_adjust(10'sd0),.guide_hz(22'sd0),
++        .guide_done(),.dot_re(),.dot_im(),.angle_start(native_angle_start),.angle_re(native_angle_re),.angle_im(native_angle_im),.angle_done(shared_angle_done && !cp_owner),.angle_result(shared_angle_result),.clk(clk), .rst(rst), .arm(sync_arm), .valid(sample_valid),
+         .id_mode(id), .iq_i(iq_i), .iq_q(iq_q), .sample_counter(sample_counter),
+         .event_valid(sync_event), .event_start(sync_start), .event_cfo(sync_cfo), .event_info(info), .event_slots(observed_slots));
+-    wire [17:0] guide_age=sample_counter[17:0]-sync_start[17:0];
+-    wire guide_valid=guide_done && guide_age<=18'd780;
+-    wire [8:0] guide_last_offset;
+-    wire [1:0] guide_slot;
+-    wire [63:0] guide_start=sync_start;
+-    wire [31:0] guide_last_input=sync_start[31:0]+guide_last_offset;
+-    handover_symbol_verify guide(.clk(clk),.reset(rst || !gate || (mode!=1 && mode!=2)),
+-        .count(cue[6:5]),.enabled(cue[0]),.cue_address(cue_address),.cue_data(cue_data),.id_mode(id),.valid(sample_valid),.sample_counter(sample_counter),
+-        .ipos(!iq_i[15]),.qpos(!iq_q[15]),.native_event(sync_event),.locked(info[31]),
+-        .cold_start(sync_start),.quality(info[29:16]),.pss_hz({info[15:0],6'b0}),.promote(guide_request),.guide_enable(guide_enable),.guide_feed(guide_feed),.guide_group(guide_group),
+-        .guide_i(guide_i),.guide_q(guide_q),.re(dot_re),.im(dot_im),
+-        .slot(guide_slot),.correction(guide_correction),.measured_hz(guide_local_hz),
+-        .seed_hz(guide_seed_hz),.last_offset(guide_last_offset));
+-    wire guided=guide_valid && !sync_event && (mode==1 || mode==2);
+-    wire [63:0] product_start=sync_start;
++    forecast_symbol_search forecast(.clk(clk),.reset(rst || !gate || (mode!=1 && mode!=2)),
++        .period_enable(cue[0]),.count(cue[6:5]),.cue_address(cue_address),.cue_data(cue_data),
++        .id_mode(id),.valid(sample_valid),.tick(sample_counter),.ipos(!iq_i[15]),.qpos(!iq_q[15]),
++        .evaluated(forecast_judged),.detail(forecast_detail),.publish(guide_ready),.private_offer(private_offer),.stamp(guide_start),.slot(guide_slot),.seed_hz(guide_seed_hz),
++        .local_hz(guide_local_hz),.best_score(guide_quality));
++    // Arbitration never stalls blind acquisition. Native confirmed observations take precedence.
++    wire guided=guide_ready && !(sync_event && info[31]) && !in_flight && !queued && (!extracting || private_pending);
++    wire private_winner=private_offer && !guide_ready && !(sync_event && info[31]) && !public_seen;
++    wire forecast_start=(guided || private_winner) && !queued;
++    wire [63:0] product_start=forecast_start ? guide_start : sync_start;
+     wire cp_estimated;
+     wire signed [21:0] cp_hz;
+     wire [31:0] cp_source;
+     wire [16:0] cp_age=sync_start[16:0]-cp_source[16:0];
+     wire signed [22:0] cp_diff=$signed(sync_cfo[21:0])-$signed(cp_hz);
+-    wire cp_match=cp_run && cp_estimated && cp_age>=79952 && cp_age<=80048 &&
++    wire cp_match=!guided && cp_run && cp_estimated && cp_age>=79952 && cp_age<=80048 &&
+                   cp_diff>=-23'sd40000 && cp_diff<=23'sd40000;
+     wire cp_seed=guided && cp_run && ((cue[4:2]>>guide_slot)&1'b1);
+     wire cp_apply=cp_match && !guided;
+-    wire signed [31:0] product_hz=cp_apply ? {{10{cp_hz[21]}},cp_hz} : sync_cfo;
++    wire signed [31:0] product_hz=forecast_start ? {{10{guide_seed_hz[21]}},guide_seed_hz} : cp_apply ? {{10{cp_hz[21]}},cp_hz} : sync_cfo;
+     xyz_past_cp prefix(.clk(clk),.reset(rst || !cp_run),.valid(sample_valid),
+-        .frame(accept && !edge_mode),.ipos(!iq_i[15]),.qpos(!iq_q[15]),
+-        .tick(sample_counter[31:0]),.epoch(sync_start[31:0]),.coarse(sync_cfo[21:0]),
++        .frame((normal_accept || queue_offer) && !edge_mode),.ipos(!iq_i[15]),.qpos(!iq_q[15]),
++        .tick(sample_counter[31:0]),.epoch(product_start[31:0]),.coarse(guided ? guide_seed_hz : sync_cfo[21:0]),
+         .angle_request(cp_request),.angle_re(cp_re),.angle_im(cp_im),
+         .angle_done(cp_owner && shared_angle_done && !native_angle_start),.angle(shared_angle_result),
+         .estimated(cp_estimated),.estimate(cp_hz),.source_tick(cp_source));
+     native_interval intervals(.clk(clk), .reset(rst || !gate || edge_mode || mode==0),
+-        .event_valid(sync_event && info[31]), .new_lock(info[30]), .accept(accept && !edge_mode),
++        .forget_history(native_blocked), .event_valid(sync_event && info[31]), .new_lock(info[30]), .accept((normal_accept || queue_offer) && !edge_mode),
+         .stamp(sync_start[18:0]), .slots(observed_slots), .measured(native_measured),
+         .period_low(native_period_low), .missed(native_missed), .slip(native_slip));
+-    xyz_extract_native extract(.clk(clk), .rst(rst), .arm(sync_arm), .sample_valid(sample_valid),
+-        .sample_counter(sample_counter), .iq_i(iq_i), .iq_q(iq_q), .accept(accept && !edge_mode),
+-        .event_cfo(product_hz), .event_start(product_start), .busy(extracting), .out_valid(out_valid),
++    xyz_extract_native extract(.clk(clk), .rst(rst || private_reset), .arm(sync_arm), .sample_valid(sample_valid),
++        .sample_counter(sample_counter), .iq_i(iq_i), .iq_q(iq_q), .accept((decode_start || queue_offer) && !edge_mode),
++        .hold_read(queued && in_flight), .history_ready(history_ready),
++        .event_cfo(deferred_start ? cfo : product_hz), .event_start(deferred_start ? stamp : product_start), .busy(extracting), .out_valid(out_valid),
+         .out_index(out_index), .out_i(out_i), .out_q(out_q));
+-    xyz_fft_frontend fft(.clk(clk), .rst(rst || !gate || edge_mode), .id_mode(id),
+-        .sample_valid(out_valid && in_flight), .sample_index(out_index), .sample_i(out_i), .sample_q(out_q),
++    // Share complex products across the edge and payload readers. Only the
++    // selected reader can start a transaction during the armed visit.
++    wire signed [15:0] edge_ai,edge_aq,edge_bi,edge_bq;
++    wire signed [24:0] payload_ai,payload_aq;
++    wire signed [17:0] payload_bi,payload_bq;
++    wire [1:0] payload_bias;
++    wire signed [47:0] complex_re,complex_im;
++    rx_complex_mac shared_mac(.clk(clk),
++        .ai(edge_mode ? $signed(edge_ai) : payload_ai),.aq(edge_mode ? $signed(edge_aq) : payload_aq),
++        .bi(edge_mode ? $signed(edge_bi) : payload_bi),.bq(edge_mode ? $signed(edge_bq) : payload_bq),
++        .conjugated(edge_mode),.bias(edge_mode ? 2'd0 : payload_bias),.re(complex_re),.im(complex_im));
++    xyz_fft_frontend #(.EXTERNAL_MAC(1)) fft(.mac_ai(payload_ai),.mac_aq(payload_aq),
++        .mac_bi(payload_bi),.mac_bq(payload_bq),.mac_bias(payload_bias),.mac_re(complex_re),.mac_im(complex_im),.clk(clk), .rst(rst || !gate || edge_mode || private_reset), .id_mode(id),
++        .sample_valid(out_valid && (in_flight || private_pending)), .sample_index(out_index), .sample_i(out_i), .sample_q(out_q),
+         .bin_valid(bin_valid), .bin_symbol(bin_symbol), .bin_index(bin_index), .bin_i(bin_i), .bin_q(bin_q));
+-    xyz_bit_decide #(.PACK_RESULT_WORDS(1)) decide(.clk(clk), .rst(rst || !gate || edge_mode || id), .start(accept && !id && !edge_mode),
+-        .cfo_hz(product_hz), .bin_valid(bin_valid), .bin_symbol(bin_symbol), .bin_index(bin_index),
++    wire signed [31:0] effective_hz=queue_launch ? {{10{row_cp_hz[21]}},row_cp_hz} : product_hz;
++    xyz_bit_decide #(.PACK_RESULT_WORDS(1)) decide(.clk(clk), .rst(rst || !gate || edge_mode || id || private_reset), .start((decode_start || queue_launch) && !id && !edge_mode),
++        .cfo_hz(deferred_start ? cfo : effective_hz), .bin_valid(bin_valid), .bin_symbol(bin_symbol), .bin_index(bin_index),
+         .bin_i(bin_i), .bin_q(bin_q), .done(xyz_done), .read_index(word_index[3:0]-4'd4), .result(xyz_result_word));
+     generate if (HAS_ID) begin : with_id
+         id_d24_decode decode(.clk(clk), .rst(rst || !gate || !id), .frame_start(accept && id),
+@@ -406,7 +440,8 @@
+     wire signed [15:0] edge_slip;
+     wire [8:0] exact_score, control_score;
+     generate if (HAS_EDGE) begin : with_edge
+-        edge_receiver pilot(.angle_start(edge_angle_start),.angle_re(edge_angle_re),.angle_im(edge_angle_im),.angle_done(shared_angle_done),.angle_result(shared_angle_result),.clk(clk), .reset(rst || !gate || !edge_mode), .upper(mode==4),
++        edge_receiver #(.EXTERNAL_MAC(1)) pilot(.mac_ai(edge_ai),.mac_aq(edge_aq),
++            .mac_bi(edge_bi),.mac_bq(edge_bq),.mac_re(complex_re[32:0]),.mac_im(complex_im[32:0]),.angle_start(edge_angle_start),.angle_re(edge_angle_re),.angle_im(edge_angle_im),.angle_done(shared_angle_done),.angle_result(shared_angle_result),.clk(clk), .reset(rst || !gate || !edge_mode), .upper(mode==4),
+             .finish_input(finish_input), .drain_busy(edge_pending),
+             .sample_valid(sample_valid), .adc_i(iq_i[11:0]), .adc_q(iq_q[11:0]), .sample_count(sample_counter),
+             .event_valid(edge_event), .event_start(edge_start), .cfo_hz(edge_cfo),
+@@ -414,6 +449,7 @@
+             .period_valid(edge_period_valid), .new_lock(edge_new_lock), .exact_score(exact_score),
+             .control_score(control_score), .phase_q16(edge_phase));
+     end else begin : no_edge
++        assign {edge_ai,edge_aq,edge_bi,edge_bq}=0;
+         assign {edge_angle_start,edge_angle_re,edge_angle_im}=0;
+         assign {edge_pending,edge_event,edge_period_valid,edge_new_lock,edge_start,edge_period,edge_phase,
+                 edge_cfo,edge_missed,edge_slip,exact_score,control_score} = 0;
+@@ -421,18 +457,45 @@
+     wire [22:0] event_tick=edge_mode ? edge_start[22:0] : product_start[22:0];
+     wire past_first=event_tick>=first_allowed, before_last=event_tick<=last_allowed;
+     wire supported=wraps ? past_first || before_last : past_first && before_last;
+-    assign candidate = gate && (mode==0 || supported) && (edge_mode ? edge_event : ((sync_event && info[31]) || guided));
+-    assign drain_busy=edge_mode && edge_pending;
+-    assign accept = candidate && !in_flight && (edge_mode || !extracting);
++    wire normal_candidate = gate && (mode==0 || supported) && (edge_mode ? edge_event : ((sync_event && info[31]) || guided));
++    // A published guided row leaves the native interval and edge-only registers free.
++    // Preserve the second frame before its 1024-sample history is overwritten.
++    assign queue_offer=normal_candidate && sync_event && info[31] && (mode==1 || mode==2) &&
++                       in_flight && row_guided && !extracting && !queued && room_for_queued && history_ready;
++    assign queue_launch=queued && !in_flight && gate;
++    assign missed_event=(normal_candidate && !normal_accept && !queue_offer) || (gate && native_blocked);
++    always @(posedge clk) begin
++        if (rst || !gate) queued<=0;
++        else if (queue_offer) queued<=1;
++        else if (queue_launch) queued<=0;
++    end
++    assign normal_accept=normal_candidate && !queued && !in_flight && (edge_mode || (history_ready && (!extracting || private_pending)));
++    assign private_start=gate && mode==1 && private_winner && supported && history_ready && !in_flight && !private_pending && !extracting;
++    assign interrupt_private=normal_accept && private_pending;
++    assign discard_private=private_pending && private_complete && !private_pass;
++    assign decode_start=deferred_start || (normal_accept && !interrupt_private) || private_start;
++    assign candidate=normal_candidate || confirm_private;
++    assign accept=normal_accept || confirm_private || queue_launch;
++    assign drain_busy=(edge_mode && edge_pending) || private_pending || queued;
++    always @(posedge clk) begin
++      if(rst || !gate || mode!=1)begin private_pending<=0;public_seen<=0;deferred_start<=0;end
++      else begin
++        deferred_start<=interrupt_private;
++        if(private_start)private_pending<=1;
++        if(private_complete || normal_accept)private_pending<=0;
++        if(accept)public_seen<=1;
++      end
++    end
++    xyz_strong_check strong_check(.clk(clk),.reset(rst || !gate || interrupt_private),
++       .start(private_start),.sample_valid(out_valid),.sample_index(out_index),
++       .sample_i(out_i),.sample_q(out_q),.captured(strong_sample_write),.complete(private_complete),.qualified(private_pass));
+     assign ready = edge_mode ? accept : in_flight && (id ? id_done : xyz_done);
+ 
+-    // FFT decisions stay frozen until the next accepted frame; edge outputs are strobes.
+-    reg [63:0] stamp, phase, period;
+-    reg [31:0] cfo, acquired;
++    // FFT decisions stay frozen until the next accepted frame.
+     reg [2:0] row_cp;
+     reg [31:0] row_source;
++    // May also stage the next blind CFO while the current row is guided.
+     reg signed [21:0] row_cp_hz;
+-    reg row_guided;
+     reg [1:0] row_guide_slot;
+     reg signed [21:0] row_local_hz;
+ 
+@@ -440,13 +503,15 @@
+     reg period_valid, first_lock;
+     reg [15:0] missed;
+     reg signed [15:0] slip;
+-    always @(posedge clk) if (accept) begin
+-        row_guided<=guided;
+-        row_guide_slot<=guide_slot; row_local_hz<=guided ? guide_local_hz : sync_cfo[21:0];
+-        row_cp<={cp_seed,cp_apply,cp_match};row_source<=cp_source;row_cp_hz<=cp_hz;
++    always @(posedge clk) if (normal_accept || private_start || queue_launch) begin
++        row_guided<=forecast_start;row_strong<=private_start;
++        row_guide_slot<=guide_slot; row_local_hz<=private_start ? guide_seed_hz : guided ? guide_local_hz : sync_cfo[21:0];
++        row_cp<=queue_launch ? {1'b0,queued_cp,queued_cp} : private_start ? 0 : {cp_seed,cp_apply,cp_match};
++        if (!queue_launch) begin row_source<=cp_source;row_cp_hz<=cp_hz;end
+         stamp <= edge_mode ? edge_start : product_start;
+-        cfo <= edge_mode ? edge_cfo : product_hz;
+-        acquired <= edge_mode ? 0 : info;
++        cfo <= edge_mode ? edge_cfo : effective_hz;
++        acquired <= edge_mode ? 0 : forecast_start ? {6'd0,guide_quality,
++                  guide_seed_hz[21:16],10'b1000000000} : info;
+         phase <= edge_phase;
+         period <= edge_period;
+         period_valid <= edge_period_valid;
+@@ -455,9 +520,38 @@
+         slip <= edge_slip;
+         exact <= exact_score;
+         control <= control_score;
++    end else if (queue_offer) begin
++        // The old guided row has no native CP fields to publish.
++        row_cp_hz<=product_hz[21:0];row_source<=cp_source;queued_cp<=cp_match;
+     end
++    // Native register trace of the first forecast evaluated during this visit.
++    // Stop at the next evaluation so a later accepted candidate cannot explain the first.
++    reg trace_started,trace_open;
++    reg [30:0] first_detail;
++    reg [8:0] capture_count;
++    reg [13:0] stage_flags;
++    wire [13:0] stage_events={row_commit && row_strong,ready && row_strong,
++        confirm_private,private_complete && private_pass,private_complete,interrupt_private,
++        strong_sample_write,private_start,supported && private_offer,public_seen && private_offer,
++        private_winner,private_offer,guide_ready,normal_accept};
++    always @(posedge clk) begin
++        if (rst || visit_start) begin
++            trace_started<=0;trace_open<=0;capture_count<=0;stage_flags<=0;first_detail<=0;
++        end else if (forecast_judged) begin
++            trace_open<=!trace_started;
++            if (!trace_started) begin
++                trace_started<=1;
++                first_detail<={forecast_detail,guide_quality,guide_start[17:0]};
++            end
++        end else if (trace_open && gate) begin
++            stage_flags<=stage_flags | stage_events;
++            if (strong_sample_write && private_pending) capture_count<=capture_count+1'b1;
++        end
++    end
++    assign first_forecast_time={trace_started,first_detail};
++    assign first_forecast_trace={8'hD7,trace_started,stage_flags,capture_count};
+     wire [1:0] lock_flags=edge_mode ? {first_lock,1'b1} : {acquired[30],acquired[31]};
+-    wire measured=edge_mode ? period_valid : native_measured;
++    wire measured=edge_mode ? period_valid : (!row_guided && native_measured);
+     always @* begin
+         word=0;
+         case (word_index)
+@@ -490,8 +584,8 @@
+             24: word=edge_mode ? 42240 : 792;
+             25: if(row_guided) word={30'h11d59100,row_guide_slot};
+             26: if(row_guided || row_cp[1]) word={{10{row_local_hz[21]}},row_local_hz};
+-            27: word=edge_mode ? {23'd0,exact} : 0;
+-            28: word=edge_mode ? {23'd0,control} : 0;
++            27: word=edge_mode ? {23'd0,exact} : row_guided ? 32'h46535231 : 0;
++            28: word=edge_mode ? {23'd0,control} : row_strong ? 32'h53545231 : 0;
+             29: if(row_cp[0]) word={{10{row_cp_hz[21]}},row_cp_hz};
+             30: word={29'd0,row_cp};
+             31: if(row_cp[0]) word=row_source;
+@@ -502,7 +596,7 @@
+ // Per-row mean period from real, consecutive corrected timestamps and the
+ // tracker’s measured slot count. History includes uncommitted detections so
+ // an occupied recorder cannot silently turn a two-slot interval into one.
+-module native_interval(input clk,reset,event_valid,new_lock,accept,
++module native_interval(input clk,reset,forget_history,event_valid,new_lock,accept,
+     input [18:0] stamp,input [2:0] slots,
+     output reg measured, output reg [31:0] period_low, output reg [1:0] missed,
+     output reg signed [9:0] slip);
+@@ -520,7 +614,8 @@
+     always @(posedge clk) begin
+         if(reset) begin have_previous<=0;measured<=0;state<=0;end
+         else begin
+-            if(event_valid)begin previous<=stamp;have_previous<=1;end
++            if(forget_history)have_previous<=0;
++            else if(event_valid)begin previous<=stamp;have_previous<=1;end
+             if(event_valid && accept)begin
+                 measured<=0;state<=0;
+                 if(have_previous && !new_lock && slots>=1 && slots<=4)begin
+@@ -794,7 +889,8 @@
+ 
+ // Refine the mixer-relative pilot frequency by despreading a single candidate
+ // and unwrapping five phase differences. No frequency-bin bank or host seed.
+-module edge_cfo(output angle_start,output signed [17:0] angle_re,angle_im,input angle_done,input signed [15:0] angle_result,input clk,reset,upper,dec_valid,input_ended, input signed [23:0] dec_i,dec_q,
++module edge_cfo(output signed [15:0] mac_ai,mac_aq,mac_bi,mac_bq,
++    input signed [32:0] mac_re,mac_im,output angle_start,output signed [17:0] angle_re,angle_im,input angle_done,input signed [15:0] angle_result,input clk,reset,upper,dec_valid,input_ended, input signed [23:0] dec_i,dec_q,
+   input request, spectral_request, input [13:0] first_index, output [13:0] latest_index,
+   output busy, output reg done, output reg signed [31:0] cfo_hz);
+     localparam IDLE=0, WAIT_DATA=1, FETCH=2, OPERANDS=3, MULT=4, STORE=5,
+@@ -2583,13 +2679,11 @@
+     reg signed [15:0] ai,aq,bi,bq;
+     wire signed [15:0] fft_ai,fft_aq,fft_bi,fft_bq;
+     wire fft_active=state==FFT_WAIT;
+-    wire signed [15:0] mul_ai=fft_active ? fft_ai : ai, mul_aq=fft_active ? fft_aq : aq;
+-    wire signed [15:0] mul_bi=fft_active ? fft_bi : bi, mul_bq=fft_active ? fft_bq : bq;
+-    reg signed [31:0] ii,qq,qi,iq;
+-    always @(posedge clk) begin
+-        ii<=mul_ai*mul_bi; qq<=mul_aq*mul_bq; qi<=mul_aq*mul_bi; iq<=mul_ai*mul_bq;
+-    end
+-    wire signed [32:0] dp_i=$signed(ii)+$signed(qq), dp_q=$signed(qi)-$signed(iq);
++    assign mac_ai=fft_active ? fft_ai : ai;
++    assign mac_aq=fft_active ? fft_aq : aq;
++    assign mac_bi=fft_active ? fft_bi : bi;
++    assign mac_bq=fft_active ? fft_bq : bq;
++    wire signed [32:0] dp_i=mac_re,dp_q=mac_im;
+     (* ram_style="block" *) reg [31:0] symbols[0:2047];
+     reg [31:0] now_q,back_q;
+     reg [2:0] stage;
+@@ -2630,11 +2724,17 @@
+         if(fft_write_b) symbols[addr_b]<=fft_data;
+         back_q<=symbols[addr_b];
+     end
+-    reg signed [44:0] acc_i,acc_q;
++    wire signed [44:0] acc_i,acc_q;
+     // Check both correlation axes in succession with one shared magnitude comparison.
+     reg [1:0] checking;
+     reg strong_axis;
+     reg signed [44:0] corr_axis;
++    wire pair_clear=!reset && state==SET_LAG;
++    wire pair_add=!reset && state==ACCUM;
++    wire pair_scale=!reset && state==SCALE && !energy_pass && checking==0 &&
++         !(acc_i[44:17]=={28{acc_i[17]}} && acc_q[44:17]=={28{acc_q[17]}});
++    reader_accumulator #(45,33,1) lag_real(clk,pair_clear,pair_add,pair_scale,dp_i,acc_i);
++    reader_accumulator #(45,33,1) lag_imag(clk,pair_clear,pair_add,pair_scale,dp_q,acc_q);
+     wire [44:0] magnitude = corr_axis[44] ? -corr_axis : corr_axis;
+     wire correlation_pass = energy!=0 && magnitude>=(energy>>3);
+     reg signed [24:0] frequency;
+@@ -2694,7 +2794,7 @@
+                 // Native 5 MS/s lags 2, 8, 32, 128 and 512. Memory contains even samples.
+                 loglag<={stage,1'b1}; lag_half<=energy_pass ? 0 : 9'd1 << {stage,1'b0};
+                 checking<=3;
+-                index<=308; acc_i<=0; acc_q<=0; state<=READ_PAIR;
++                index<=308; state<=READ_PAIR;
+             end
+             READ_PAIR: state<=PAIR_OPERANDS;
+             PAIR_OPERANDS: begin
+@@ -2702,7 +2802,6 @@
+             end
+             PAIR_MULT: state<=ACCUM;
+             ACCUM: begin
+-                acc_i<=acc_i+dp_i; acc_q<=acc_q+dp_q;
+                 if(index==1759) state<=SCALE;
+                 else begin index<=index+1'b1; state<=READ_PAIR; end
+             end
+@@ -2717,7 +2816,6 @@
+                 checking<=checking-1'b1;
+             end else if(acc_i[44:17]=={28{acc_i[17]}} && acc_q[44:17]=={28{acc_q[17]}})
+                 state<=ANGLE_START;
+-            else begin acc_i<=acc_i>>>1; acc_q<=acc_q>>>1; end
+             ANGLE_START: state<=ANGLE_WAIT;
+             ANGLE_WAIT: if(cordic_done) begin correction<=angle-expected; state<=UPDATE; end
+             UPDATE: begin
+@@ -2753,7 +2851,8 @@
+     reg [23:0] history[0:11];
+     reg [11:0] present;
+     reg [3:0] searching;
+-    reg [63:0] check_at, prev_at;
++    reg [63:0] check_at;
++    reg [23:0] predicted_prior;
+     reg [13:0] check_index;
+     reg [8:0] check_exact,check_ctrl;
+     reg check_present, prev_confirmed;
+@@ -2766,11 +2865,11 @@
+     wire match_ok=present[searching] && residual>=-25'sd36 && residual<=25'sd36;
+     // Last-confirmed clock is independent of the per-bucket peaks. It
+     // disambiguates missed slots if two search buckets straddle frame phase.
+-    wire signed [23:0] from_prior=check_at[23:0]-prev_at[23:0];
+-    wire signed [24:0] predicted={1'b0,prev_age}*25'sd80000;
+-    wire signed [24:0] prior_error=from_prior-predicted;
++    // The last admitted timestamp plus its current age in complete 80,000-tick slots.
++    // Comparison is unambiguous because even 15 slots is much less than 2^23.
++    wire signed [23:0] prior_error=check_at[23:0]-predicted_prior;
+     wire continuation=prev_confirmed && prev_age!=0 && prior_error>=-36 && prior_error<=36;
+-    reg signed [15:0] accepted_error;
++    reg signed [6:0] accepted_error;
+     reg [3:0] accepted_slots;
+     reg signed [17:0] ticks_per_slot;
+     always @* case(accepted_slots)
+@@ -2808,7 +2907,10 @@
+                 check_at<=best_start; check_index<=best_index; check_exact<=best_exact; check_ctrl<=best_control;
+                 check_present<=have_best; searching<=0; expected_delta<=80000;
+                 boundary<=boundary+18'd80000;
+-                if(prev_confirmed && prev_age!=15) prev_age<=prev_age+1'b1;
++                if(prev_confirmed && prev_age!=15) begin
++                    prev_age<=prev_age+1'b1;
++                    predicted_prior<=predicted_prior+24'd80000;
++                end
+             end
+             if(finish) begin
+                 initialized<=0; have_best<=0;
+@@ -2829,8 +2931,8 @@
+                 if(check_present && match_ok) begin
+                     start<=check_at; address<=check_index; exact<=check_exact; ctrl<=check_ctrl;
+                     accepted_slots<=continuation ? prev_age : searching+1'b1;
+-                    accepted_error<=continuation ? prior_error[15:0] : residual[15:0];
+-                    new_lock<=!continuation; prev_confirmed<=1; prev_age<=0; prev_at<=check_at;
++                    accepted_error<=continuation ? prior_error[6:0] : residual[6:0];
++                    new_lock<=!continuation; prev_confirmed<=1; prev_age<=0; predicted_prior<=check_at[23:0];
+                     send_period<=1; searching<=12;
+                 end else begin
+                     searching<=searching+1'b1; expected_delta<=expected_delta+80000;
+@@ -2841,7 +2943,9 @@
+             end
+             if(send_period) begin
+                 candidate<=1; slip<=accepted_error; missed<=accepted_slots-1'b1;
+-                period_q16<=64'd5242880000+{{39{period_delta[24]}},period_delta};
++                // |period_delta| <= 36 * 65,536. The signed correction is smaller
++                // than 2^23, so its sign selects the high bit of the low word.
++                period_q16<={40'h138,~period_delta[24],period_delta[22:0]};
+             end
+         end
+     end
+@@ -2852,36 +2956,34 @@
+ module edge_decimator(
+     input clk, reset, input sample_valid, input signed [11:0] adc_i, adc_q,
+     input [63:0] sample_count, output reg out_valid,
+-    output reg signed [23:0] out_i, out_q, output reg [63:0] out_count
++    output signed [23:0] out_i, out_q, output reg [63:0] out_count
+ );
+-    (* use_dsp = "yes" *) reg signed [23:0] i1,i2,i3,q1,q2,q3;
+-    reg signed [23:0] di1,di2,di3,dq1,dq2,dq3;
+-    (* use_dsp = "yes" *) reg signed [23:0] ci1,ci2,cq1,cq2;
+     reg [3:0] phase;
+     reg [2:0] pipe;
+     reg [1:0] warm;
++    wire run=!reset && sample_valid;
++    wire [47:0] input_pair={{12{adc_i[11]}},adc_i,{12{adc_q[11]}},adc_q};
++    wire [47:0] i1,i2,i3,c1,c2;
++    cic_pair integrate1(clk,reset,run,input_pair,i1);
++    cic_pair integrate2(clk,reset,run,i1,i2);
++    cic_pair integrate3(clk,reset,run,i2,i3);
++    cic_pair #(1) comb1(clk,reset,run && phase==11,i3,c1);
++    cic_pair #(1) comb2(clk,reset,!reset && pipe[0],c1,c2);
++    cic_pair #(1) comb3(clk,reset,!reset && pipe[1],c2,{out_i,out_q});
+     always @(posedge clk) begin
+         out_valid <= 0;
+         pipe <= {pipe[1:0],1'b0};
+         if(reset) begin
+-            phase<=0; pipe<=0; warm<=0; i1<=0; i2<=0; i3<=0; q1<=0; q2<=0; q3<=0;
+-            di1<=0; di2<=0; di3<=0; dq1<=0; dq2<=0; dq3<=0;
++            phase<=0; pipe<=0; warm<=0;
+         end else begin
+             if(sample_valid) begin
+-                i1<=i1+$signed(adc_i); i2<=i2+i1; i3<=i3+i2;
+-                q1<=q1+$signed(adc_q); q2<=q2+q1; q3<=q3+q2;
+                 if(phase==11) begin
+                     phase<=0; pipe[0]<=1;
+-                    di1<=i3; ci1<=i3-di1; dq1<=q3; cq1<=q3-dq1;
+                     out_count<=sample_count-64'd20;
+                     if(warm!=3) warm<=warm+1'b1;
+                 end else phase<=phase+1'b1;
+             end
+-            if(pipe[0]) begin
+-                ci2<=ci1-di2; di2<=ci1; cq2<=cq1-dq2; dq2<=cq1;
+-            end
+             if(pipe[1]) begin
+-                out_i<=ci2-di3; di3<=ci2; out_q<=cq2-dq3; dq3<=cq2;
+                 out_valid<=warm==3;
+             end
+         end
+@@ -3661,7 +3763,8 @@
+ endmodule
+ 
+ // Scan-mode receiver. Every output is one measured Qin-edge observation.
+-module edge_receiver(output angle_start,output signed [17:0] angle_re,angle_im,input angle_done,input signed [15:0] angle_result,input clk,reset,upper,sample_valid,finish_input,input signed [11:0] adc_i,adc_q,
++module edge_receiver #(parameter EXTERNAL_MAC=0) (output signed [15:0] mac_ai,mac_aq,mac_bi,mac_bq,
++    input signed [32:0] mac_re,mac_im,output angle_start,output signed [17:0] angle_re,angle_im,input angle_done,input signed [15:0] angle_result,input clk,reset,upper,sample_valid,finish_input,input signed [11:0] adc_i,adc_q,
+     input [63:0] sample_count,output reg event_valid,output reg [63:0] event_start,
+     output signed [31:0] cfo_hz,output reg [63:0] period_q16, output reg [15:0] missed_slots,
+     output reg signed [15:0] slip_samples,output reg period_valid,new_lock,
+@@ -3728,7 +3831,17 @@
+     reg [23:0] issued_low;
+     reg epoch_borrow;
+     wire [4:0] restored_digit={1'b0,epoch_upper[3:0]} - epoch_borrow;
+-    edge_cfo frequency(.angle_start(angle_start),.angle_re(angle_re),.angle_im(angle_im),.angle_done(angle_done),.angle_result(angle_result),.clk(clk),.reset(reset),.input_ended(input_ended),.upper(upper),.dec_valid(dv),.dec_i(di),.dec_q(dq),
++    wire signed [32:0] shared_re,shared_im;
++    generate if(EXTERNAL_MAC)begin
++        assign shared_re=mac_re;assign shared_im=mac_im;
++    end else begin
++        wire signed [47:0] re,im;
++        rx_complex_mac local_mac(clk,{{9{mac_ai[15]}},mac_ai},{{9{mac_aq[15]}},mac_aq},
++            {{2{mac_bi[15]}},mac_bi},{{2{mac_bq[15]}},mac_bq},2'd0,1'b1,re,im);
++        assign shared_re=re[32:0];assign shared_im=im[32:0];
++    end endgenerate
++    edge_cfo frequency(.mac_ai(mac_ai),.mac_aq(mac_aq),.mac_bi(mac_bi),.mac_bq(mac_bq),
++        .mac_re(shared_re),.mac_im(shared_im),.angle_start(angle_start),.angle_re(angle_re),.angle_im(angle_im),.angle_done(angle_done),.angle_result(angle_result),.clk(clk),.reset(reset),.input_ended(input_ended),.upper(upper),.dec_valid(dv),.dec_i(di),.dec_q(dq),
+         .request(any_request),.spectral_request(fold_request),.first_index(fold_request ? fold_index : first),.latest_index(latest),.busy(busy),.done(done),.cfo_hz(cfo_hz));
+     // A 64-bit native timestamp need only be reduced modulo 80,000 once per event.
+     reg [6:0] bits_left;
+@@ -4107,6 +4220,7 @@
+   output reg guide_done,output signed [7:0] dot_re,dot_im,
+   output angle_start,output signed [17:0] angle_re,angle_im,input angle_done,input signed [15:0] angle_result,
+   input clk,input rst,input arm,input valid,input id_mode,
++    input hold_publication, output blocked_publication,
+   input signed [15:0] iq_i,input signed [15:0] iq_q,input [63:0] sample_counter,
+   output event_valid,output [63:0] event_start,output signed [31:0] event_cfo,
+   output [31:0] event_info, output [2:0] event_slots
+@@ -4207,6 +4321,11 @@
+   reg carry;
+   // The existing four-word native timestamp adder applies the small verified
+   // correction to its own cold timestamp. No second 64-bit adder/mux is needed.
++  // A new raw observation normally arrives about 80000 native samples later.
++  // If an owner still holds the previous record, report the refused observation
++  // and invalidate interval history without modifying the occupied metadata.
++  assign blocked_publication=raw_valid && raw_info[31] && hold_publication;
++  wire take_raw=raw_valid && !hold_publication;
+   reg guide_arithmetic;
+   wire guide_word=guide_request || guide_arithmetic;
+   wire [15:0] raw_word=guide_word ? corrected_start[15:0] : raw_start[16*word_index +: 16];
+@@ -4216,11 +4335,11 @@
+   always @(posedge clk) begin
+     published<=0;guide_done<=0;
+     if(rst || !arm) begin word_index<=0;guide_arithmetic<=0;end
+-    else if(raw_valid || guide_request || word_index!=0) begin
++    else if(take_raw || guide_request || word_index!=0) begin
+       corrected_start<={word_sum[15:0],corrected_start[63:16]};
+       carry<=word_sum[16];word_index<=word_index+1'b1;
+       if(guide_request) begin guide_arithmetic<=1;corrected_cfo<={{10{guide_hz[21]}},guide_hz};end
+-      if(word_index==0 && raw_valid) begin corrected_cfo<=selected_cfo;corrected_info<=raw_info;end
++      if(word_index==0 && take_raw) begin corrected_cfo<=selected_cfo;corrected_info<=raw_info;end
+       if(word_index==3) begin
+           published<=!guide_word;guide_done<=guide_word;guide_arithmetic<=0;
+       end
+@@ -4297,216 +4416,662 @@
+   handover_match_pop ai(clk,guide_enable || ce,bi,mi);
+ endmodule
+ 
+-// Local, causal cold-frame promotion. Each prior nominates a frame clock.
+-// A native cold PSS strobe opens a search, never a host or predicted pulse.
+-module handover_symbol_verify(
+-    input clk,reset, input [1:0] count,input enabled,output [3:0] cue_address,input [21:0] cue_data,input id_mode,valid,
+-    input [63:0] sample_counter,input ipos,qpos,input native_event,locked,
+-    input [63:0] cold_start,input [13:0] quality,input signed [21:0] pss_hz,
+-    output reg promote, output reg [1:0] slot,output signed [9:0] correction,
+-    output guide_enable,guide_feed,guide_group,guide_i,guide_q,input signed [7:0] re,im,
+-    output reg signed [21:0] measured_hz,seed_hz,output [8:0] last_offset
++module forecast_symbol_search(
++ input clk,reset,valid,id_mode,period_enable,
++ input [1:0] count,input [63:0] tick,input ipos,qpos,
++ output [3:0] cue_address,input [21:0] cue_data,
++ output evaluated,output [2:0] detail,output reg publish,private_offer,output [63:0] stamp,output reg [1:0] slot,
++ output reg signed [21:0] seed_hz,local_hz,output reg [9:0] best_score
+ );
+-    // A shared dwell-local clock advances all three initial epochs. Folding
+-    // the rare ±one-slot boundary at comparison time avoids three free-running adders.
+-    // Reuse one multiplier for all three candidate residuals. Its inputs are
+-    // frozen at the actual PSS event, keeping all phase comparisons in one epoch.
+-    reg [6:0] complete_slots,event_slots;
+-    reg [1:0] look_slot;
+-    reg [17:0] which_deadline;
+-    reg signed [21:0] which_hz;
+-    reg signed [4:0] delta;
+-    (* use_dsp="yes" *) reg signed [27:0] projected;
+-    reg signed [17:0] corrected_distance;
+-    reg [16:0] cycle_phase;
+-    reg [17:0] epoch_step;
+-    always @(posedge clk) begin
+-        if(reset) begin cycle_phase<=0;epoch_step<=0;complete_slots<=0;end
+-        else if(valid) begin
+-            if(cycle_phase==17'd79999) begin cycle_phase<=0;epoch_step<=epoch_step+18'd80000;complete_slots<=complete_slots+1'b1;end
+-            else cycle_phase<=cycle_phase+1'b1;
+-        end
+-    end
+-    // Store one bit per component for this verifier alone; native extraction
+-    // and bit decisions still use the independent unmodified 12-bit IQ history.
+-    (* ram_style="block" *) reg [1:0] history[0:1023];
+-    reg [9:0] rd_addr;
+-    reg [1:0] iq;
+-    always @(posedge clk) begin
+-        if(valid) history[sample_counter[9:0]]<={qpos,ipos};
+-        iq<=history[rd_addr];
+-    end
++ localparam LOAD_E=0,LOAD_H=1,LOAD_R=2,LOAD_COMMIT=3,POLL=4,CHECK=5,BEGIN_SEARCH=6,
++            READ_P=7,WAIT_S=8,READ_S=9,FLUSH=10,ATAN_A=11,ATAN_B=12,PHASE=13,
++            CFO=14,TIME0=15,TIME1=16,TIME2=17,TIME3=18,REPORT=19,ADV_RATE=20,ADV_LOW=21,ADV_HIGH=22,ADV_WRITE=23;
++ reg [4:0] state;
++ reg [1:0] index;
++ reg [17:0] loaded_epoch,base;
++ reg [2:0] usable;
++ // Only the advancing deadline needs a local copy. Fetch rate and CFO from
++ // the sealed AXI cue RAM when each slot is due.
++ (* ram_style="distributed" *) reg [33:0] clocks[0:3];
++ wire [33:0] cursor=clocks[index];
++ wire signed [17:0] age=tick[17:0]-cursor[33:16];
++ wire signed [17:0] initial_age=tick[17:0]-loaded_epoch;
++ wire signed [17:0] separation=cursor[33:16]-base;
++ wire signed [9:0] sg=separation[17:8];
++ wire [7:0] rem=separation[7:0];
++ wire overlaps=(sg>=-2 && sg<=1) || (sg==-3 && rem>=248) || (sg==2 && rem<=8) ||
++               (sg>=311 && sg<=313) || (sg==310 && rem>=104) || (sg==314 && rem<=152) ||
++               (sg>=-314 && sg<=-312) || (sg==-315 && rem>=104) || (sg==-311 && rem<=152);
++ reg take_window;
++ reg [16:0] frac_sum;
++ reg signed [4:0] increment;
++ reg [17:0] advanced;
++ assign cue_address=state==LOAD_E ? {1'b0,index,1'b0} :
++       (state==LOAD_H || state==POLL) ? {1'b0,index,1'b1} : 4'd6+index;
++ // Only fresh same-visit samples may qualify. The ±12 search begins at
++ // least 14 ticks after arm once 300 samples have arrived by age <=286.
++ reg [9:0] fresh;
++ always @(posedge clk) begin
++   if(reset) fresh<=0;
++   else if(valid && !fresh[9]) fresh<=fresh+1'b1;
++ end
++ // The signed low-word offset is seed minus the frequency of the
++ // selected coefficient band. Subtract it inside the existing multiplier
++ // DSP. Bits [23:4] are exactly local_hz minus seed_hz, including the
++ // original arithmetic-shift rounding on negative phase advances.
++ wire signed [15:0] seed_offset={~seed_hz[15],seed_hz[14:0]};
++ wire signed [23:0] scaled_offset={{4{seed_offset[15]}},seed_offset,4'b0000};
++ (* use_dsp="yes" *) reg signed [23:0] residual_q4;
++ wire signed [19:0] measured_difference=residual_q4[23:4];
++ // Match the original extended subtraction even for a raw AXI seed
++ // at a signed 22-bit rail when the reported local frequency wraps.
++ wire local_wrapped=(local_hz[21]!=seed_hz[21]) && (seed_hz[21]==measured_difference[19]);
++ wire frequency_ok=!local_wrapped && measured_difference>=-20'sd35000 && measured_difference<=20'sd35000;
++ reg ambiguous;
++ reg [4:0] pos;
++ reg [2:0] part;
++ wire issuing=state==READ_P || state==READ_S;
++ wire second=state==READ_S;
++ reg [3:0] segment;
++ always @* case(part)
++    0:segment=0;1:segment=3;2:segment=4;3:segment=7;
++    4:segment=8;5:segment=11;6:segment=12;7:segment=14;
++ endcase
++ // Each address contains the chronological 16-sample sign vector ending there.
++ reg [14:0] ir,qr;
++ (* ram_style="block" *) reg [31:0] signs[0:511];
++ reg [31:0] wave;
++ wire [8:0] address=base[8:0]+pos+9'd15+{segment,4'd0}+(second ? 9'd264 : 9'd0);
++ always @(posedge clk) begin
++   if(valid) begin
++     signs[tick[8:0]]<={qpos,qr,ipos,ir};
++     ir<={ipos,ir[14:1]};qr<={qpos,qr[14:1]};
++   end
++   wave<=signs[address];
++ end
++ wire [31:0] coeff;
++ forecast_templates coeffs(clk,{1'b0,id_mode,seed_hz[18:16],second,part},coeff);
++ wire pc_r_s0,pc_r_c0;
++ forecast_pair_count #(.INIT(64'h9009900969966996)) pc_r_0(wave[0],coeff[0],wave[1],coeff[1],pc_r_s0,pc_r_c0);
++ wire pc_r_s1,pc_r_c1;
++ forecast_pair_count #(.INIT(64'h9009900969966996)) pc_r_1(wave[2],coeff[2],wave[3],coeff[3],pc_r_s1,pc_r_c1);
++ wire pc_r_s2,pc_r_c2;
++ forecast_pair_count #(.INIT(64'h9009900969966996)) pc_r_2(wave[4],coeff[4],wave[5],coeff[5],pc_r_s2,pc_r_c2);
++ wire pc_r_s3,pc_r_c3;
++ forecast_pair_count #(.INIT(64'h9009900969966996)) pc_r_3(wave[6],coeff[6],wave[7],coeff[7],pc_r_s3,pc_r_c3);
++ wire pc_r_s4,pc_r_c4;
++ forecast_pair_count #(.INIT(64'h9009900969966996)) pc_r_4(wave[8],coeff[8],wave[9],coeff[9],pc_r_s4,pc_r_c4);
++ wire pc_r_s5,pc_r_c5;
++ forecast_pair_count #(.INIT(64'h9009900969966996)) pc_r_5(wave[10],coeff[10],wave[11],coeff[11],pc_r_s5,pc_r_c5);
++ wire pc_r_s6,pc_r_c6;
++ forecast_pair_count #(.INIT(64'h9009900969966996)) pc_r_6(wave[12],coeff[12],wave[13],coeff[13],pc_r_s6,pc_r_c6);
++ wire pc_r_s7,pc_r_c7;
++ forecast_pair_count #(.INIT(64'h9009900969966996)) pc_r_7(wave[14],coeff[14],wave[15],coeff[15],pc_r_s7,pc_r_c7);
++ wire pc_r_s8,pc_r_c8;
++ forecast_pair_count #(.INIT(64'h9009900969966996)) pc_r_8(wave[16],coeff[16],wave[17],coeff[17],pc_r_s8,pc_r_c8);
++ wire pc_r_s9,pc_r_c9;
++ forecast_pair_count #(.INIT(64'h9009900969966996)) pc_r_9(wave[18],coeff[18],wave[19],coeff[19],pc_r_s9,pc_r_c9);
++ wire pc_r_s10,pc_r_c10;
++ forecast_pair_count #(.INIT(64'h9009900969966996)) pc_r_10(wave[20],coeff[20],wave[21],coeff[21],pc_r_s10,pc_r_c10);
++ wire pc_r_s11,pc_r_c11;
++ forecast_pair_count #(.INIT(64'h9009900969966996)) pc_r_11(wave[22],coeff[22],wave[23],coeff[23],pc_r_s11,pc_r_c11);
++ wire pc_r_s12,pc_r_c12;
++ forecast_pair_count #(.INIT(64'h9009900969966996)) pc_r_12(wave[24],coeff[24],wave[25],coeff[25],pc_r_s12,pc_r_c12);
++ wire pc_r_s13,pc_r_c13;
++ forecast_pair_count #(.INIT(64'h9009900969966996)) pc_r_13(wave[26],coeff[26],wave[27],coeff[27],pc_r_s13,pc_r_c13);
++ wire pc_r_s14,pc_r_c14;
++ forecast_pair_count #(.INIT(64'h9009900969966996)) pc_r_14(wave[28],coeff[28],wave[29],coeff[29],pc_r_s14,pc_r_c14);
++ wire pc_r_s15,pc_r_c15;
++ forecast_pair_count #(.INIT(64'h9009900969966996)) pc_r_15(wave[30],coeff[30],wave[31],coeff[31],pc_r_s15,pc_r_c15);
++ wire pc_r_d0,pc_r_h0; handover_counter3 pc_r_fa0(pc_r_s0,pc_r_s1,pc_r_s2,pc_r_d0,pc_r_h0);
++ wire pc_r_d1,pc_r_h1; handover_counter3 pc_r_fa1(pc_r_s3,pc_r_s4,pc_r_s5,pc_r_d1,pc_r_h1);
++ wire pc_r_d2,pc_r_h2; handover_counter3 pc_r_fa2(pc_r_s6,pc_r_s7,pc_r_s8,pc_r_d2,pc_r_h2);
++ wire pc_r_d3,pc_r_h3; handover_counter3 pc_r_fa3(pc_r_s9,pc_r_s10,pc_r_s11,pc_r_d3,pc_r_h3);
++ wire pc_r_d4,pc_r_h4; handover_counter3 pc_r_fa4(pc_r_s12,pc_r_s13,pc_r_s14,pc_r_d4,pc_r_h4);
++ wire pc_r_d5,pc_r_h5; handover_counter3 pc_r_fa5(pc_r_c0,pc_r_c1,pc_r_c2,pc_r_d5,pc_r_h5);
++ wire pc_r_d6,pc_r_h6; handover_counter3 pc_r_fa6(pc_r_c3,pc_r_c4,pc_r_c5,pc_r_d6,pc_r_h6);
++ wire pc_r_d7,pc_r_h7; handover_counter3 pc_r_fa7(pc_r_c6,pc_r_c7,pc_r_c8,pc_r_d7,pc_r_h7);
++ wire pc_r_d8,pc_r_h8; handover_counter3 pc_r_fa8(pc_r_c9,pc_r_c10,pc_r_c11,pc_r_d8,pc_r_h8);
++ wire pc_r_d9,pc_r_h9; handover_counter3 pc_r_fa9(pc_r_c12,pc_r_c13,pc_r_c14,pc_r_d9,pc_r_h9);
++ wire pc_r_d10,pc_r_h10; handover_counter3 pc_r_fa10(pc_r_d0,pc_r_d1,pc_r_d2,pc_r_d10,pc_r_h10);
++ wire pc_r_d11,pc_r_h11; handover_counter3 pc_r_fa11(pc_r_d3,pc_r_d4,pc_r_s15,pc_r_d11,pc_r_h11);
++ wire pc_r_d12,pc_r_h12; handover_counter3 pc_r_fa12(pc_r_h0,pc_r_h1,pc_r_h2,pc_r_d12,pc_r_h12);
++ wire pc_r_d13,pc_r_h13; handover_counter3 pc_r_fa13(pc_r_h3,pc_r_h4,pc_r_d5,pc_r_d13,pc_r_h13);
++ wire pc_r_d14,pc_r_h14; handover_counter3 pc_r_fa14(pc_r_d6,pc_r_d7,pc_r_d8,pc_r_d14,pc_r_h14);
++ wire pc_r_d15,pc_r_h15; handover_counter3 pc_r_fa15(pc_r_h5,pc_r_h6,pc_r_h7,pc_r_d15,pc_r_h15);
++ reg pc_r_p0_0; always @(posedge clk) pc_r_p0_0<=pc_r_d10;
++ reg pc_r_p0_1; always @(posedge clk) pc_r_p0_1<=pc_r_d11;
++ reg pc_r_p1_0; always @(posedge clk) pc_r_p1_0<=pc_r_h10;
++ reg pc_r_p1_1; always @(posedge clk) pc_r_p1_1<=pc_r_h11;
++ reg pc_r_p1_2; always @(posedge clk) pc_r_p1_2<=pc_r_d12;
++ reg pc_r_p1_3; always @(posedge clk) pc_r_p1_3<=pc_r_d13;
++ reg pc_r_p1_4; always @(posedge clk) pc_r_p1_4<=pc_r_d14;
++ reg pc_r_p1_5; always @(posedge clk) pc_r_p1_5<=pc_r_d9;
++ reg pc_r_p1_6; always @(posedge clk) pc_r_p1_6<=pc_r_c15;
++ reg pc_r_p2_0; always @(posedge clk) pc_r_p2_0<=pc_r_h12;
++ reg pc_r_p2_1; always @(posedge clk) pc_r_p2_1<=pc_r_h13;
++ reg pc_r_p2_2; always @(posedge clk) pc_r_p2_2<=pc_r_h14;
++ reg pc_r_p2_3; always @(posedge clk) pc_r_p2_3<=pc_r_d15;
++ reg pc_r_p2_4; always @(posedge clk) pc_r_p2_4<=pc_r_h8;
++ reg pc_r_p2_5; always @(posedge clk) pc_r_p2_5<=pc_r_h9;
++ reg pc_r_p3_0; always @(posedge clk) pc_r_p3_0<=pc_r_h15;
++ wire pc_r_d16,pc_r_h16; handover_counter3 pc_r_fa16(pc_r_p1_0,pc_r_p1_1,pc_r_p1_2,pc_r_d16,pc_r_h16);
++ wire pc_r_d17,pc_r_h17; handover_counter3 pc_r_fa17(pc_r_p1_3,pc_r_p1_4,pc_r_p1_5,pc_r_d17,pc_r_h17);
++ wire pc_r_d18,pc_r_h18; handover_counter3 pc_r_fa18(pc_r_p2_0,pc_r_p2_1,pc_r_p2_2,pc_r_d18,pc_r_h18);
++ wire pc_r_d19,pc_r_h19; handover_counter3 pc_r_fa19(pc_r_p2_3,pc_r_p2_4,pc_r_p2_5,pc_r_d19,pc_r_h19);
++ wire pc_r_d20,pc_r_h20; handover_counter3 pc_r_fa20(pc_r_d16,pc_r_d17,pc_r_p1_6,pc_r_d20,pc_r_h20);
++ wire pc_r_d21,pc_r_h21; handover_counter3 pc_r_fa21(pc_r_h16,pc_r_h17,pc_r_d18,pc_r_d21,pc_r_h21);
++ wire pc_r_d22,pc_r_h22; handover_counter3 pc_r_fa22(pc_r_h18,pc_r_h19,pc_r_p3_0,pc_r_d22,pc_r_h22);
++ wire pc_r_d23,pc_r_h23; handover_counter3 pc_r_fa23(pc_r_h20,pc_r_d21,pc_r_d19,pc_r_d23,pc_r_h23);
++ wire pc_r_d24,pc_r_h24; handover_counter3 pc_r_fa24(pc_r_h23,pc_r_h21,pc_r_d22,pc_r_d24,pc_r_h24);
++ wire pc_r_d25,pc_r_h25; handover_counter3 pc_r_fa25(pc_r_h24,pc_r_h22,1'b1,pc_r_d25,pc_r_h25);
++ reg signed [5:0] dot_r; always @(posedge clk) dot_r<={pc_r_h25,pc_r_d25,pc_r_d24,pc_r_d23,pc_r_d20,pc_r_p0_0}+{1'b1,1'b0,1'b0,1'b0,1'b0,pc_r_p0_1};
++ wire pc_i_s0,pc_i_c0;
++ forecast_pair_count #(.INIT(64'h0660066069966996)) pc_i_0(wave[0],coeff[16],wave[1],coeff[17],pc_i_s0,pc_i_c0);
++ wire pc_i_s1,pc_i_c1;
++ forecast_pair_count #(.INIT(64'h0660066069966996)) pc_i_1(wave[2],coeff[18],wave[3],coeff[19],pc_i_s1,pc_i_c1);
++ wire pc_i_s2,pc_i_c2;
++ forecast_pair_count #(.INIT(64'h0660066069966996)) pc_i_2(wave[4],coeff[20],wave[5],coeff[21],pc_i_s2,pc_i_c2);
++ wire pc_i_s3,pc_i_c3;
++ forecast_pair_count #(.INIT(64'h0660066069966996)) pc_i_3(wave[6],coeff[22],wave[7],coeff[23],pc_i_s3,pc_i_c3);
++ wire pc_i_s4,pc_i_c4;
++ forecast_pair_count #(.INIT(64'h0660066069966996)) pc_i_4(wave[8],coeff[24],wave[9],coeff[25],pc_i_s4,pc_i_c4);
++ wire pc_i_s5,pc_i_c5;
++ forecast_pair_count #(.INIT(64'h0660066069966996)) pc_i_5(wave[10],coeff[26],wave[11],coeff[27],pc_i_s5,pc_i_c5);
++ wire pc_i_s6,pc_i_c6;
++ forecast_pair_count #(.INIT(64'h0660066069966996)) pc_i_6(wave[12],coeff[28],wave[13],coeff[29],pc_i_s6,pc_i_c6);
++ wire pc_i_s7,pc_i_c7;
++ forecast_pair_count #(.INIT(64'h0660066069966996)) pc_i_7(wave[14],coeff[30],wave[15],coeff[31],pc_i_s7,pc_i_c7);
++ wire pc_i_s8,pc_i_c8;
++ forecast_pair_count #(.INIT(64'h9009900969966996)) pc_i_8(wave[16],coeff[0],wave[17],coeff[1],pc_i_s8,pc_i_c8);
++ wire pc_i_s9,pc_i_c9;
++ forecast_pair_count #(.INIT(64'h9009900969966996)) pc_i_9(wave[18],coeff[2],wave[19],coeff[3],pc_i_s9,pc_i_c9);
++ wire pc_i_s10,pc_i_c10;
++ forecast_pair_count #(.INIT(64'h9009900969966996)) pc_i_10(wave[20],coeff[4],wave[21],coeff[5],pc_i_s10,pc_i_c10);
++ wire pc_i_s11,pc_i_c11;
++ forecast_pair_count #(.INIT(64'h9009900969966996)) pc_i_11(wave[22],coeff[6],wave[23],coeff[7],pc_i_s11,pc_i_c11);
++ wire pc_i_s12,pc_i_c12;
++ forecast_pair_count #(.INIT(64'h9009900969966996)) pc_i_12(wave[24],coeff[8],wave[25],coeff[9],pc_i_s12,pc_i_c12);
++ wire pc_i_s13,pc_i_c13;
++ forecast_pair_count #(.INIT(64'h9009900969966996)) pc_i_13(wave[26],coeff[10],wave[27],coeff[11],pc_i_s13,pc_i_c13);
++ wire pc_i_s14,pc_i_c14;
++ forecast_pair_count #(.INIT(64'h9009900969966996)) pc_i_14(wave[28],coeff[12],wave[29],coeff[13],pc_i_s14,pc_i_c14);
++ wire pc_i_s15,pc_i_c15;
++ forecast_pair_count #(.INIT(64'h9009900969966996)) pc_i_15(wave[30],coeff[14],wave[31],coeff[15],pc_i_s15,pc_i_c15);
++ wire pc_i_d0,pc_i_h0; handover_counter3 pc_i_fa0(pc_i_s0,pc_i_s1,pc_i_s2,pc_i_d0,pc_i_h0);
++ wire pc_i_d1,pc_i_h1; handover_counter3 pc_i_fa1(pc_i_s3,pc_i_s4,pc_i_s5,pc_i_d1,pc_i_h1);
++ wire pc_i_d2,pc_i_h2; handover_counter3 pc_i_fa2(pc_i_s6,pc_i_s7,pc_i_s8,pc_i_d2,pc_i_h2);
++ wire pc_i_d3,pc_i_h3; handover_counter3 pc_i_fa3(pc_i_s9,pc_i_s10,pc_i_s11,pc_i_d3,pc_i_h3);
++ wire pc_i_d4,pc_i_h4; handover_counter3 pc_i_fa4(pc_i_s12,pc_i_s13,pc_i_s14,pc_i_d4,pc_i_h4);
++ wire pc_i_d5,pc_i_h5; handover_counter3 pc_i_fa5(pc_i_c0,pc_i_c1,pc_i_c2,pc_i_d5,pc_i_h5);
++ wire pc_i_d6,pc_i_h6; handover_counter3 pc_i_fa6(pc_i_c3,pc_i_c4,pc_i_c5,pc_i_d6,pc_i_h6);
++ wire pc_i_d7,pc_i_h7; handover_counter3 pc_i_fa7(pc_i_c6,pc_i_c7,pc_i_c8,pc_i_d7,pc_i_h7);
++ wire pc_i_d8,pc_i_h8; handover_counter3 pc_i_fa8(pc_i_c9,pc_i_c10,pc_i_c11,pc_i_d8,pc_i_h8);
++ wire pc_i_d9,pc_i_h9; handover_counter3 pc_i_fa9(pc_i_c12,pc_i_c13,pc_i_c14,pc_i_d9,pc_i_h9);
++ wire pc_i_d10,pc_i_h10; handover_counter3 pc_i_fa10(pc_i_d0,pc_i_d1,pc_i_d2,pc_i_d10,pc_i_h10);
++ wire pc_i_d11,pc_i_h11; handover_counter3 pc_i_fa11(pc_i_d3,pc_i_d4,pc_i_s15,pc_i_d11,pc_i_h11);
++ wire pc_i_d12,pc_i_h12; handover_counter3 pc_i_fa12(pc_i_h0,pc_i_h1,pc_i_h2,pc_i_d12,pc_i_h12);
++ wire pc_i_d13,pc_i_h13; handover_counter3 pc_i_fa13(pc_i_h3,pc_i_h4,pc_i_d5,pc_i_d13,pc_i_h13);
++ wire pc_i_d14,pc_i_h14; handover_counter3 pc_i_fa14(pc_i_d6,pc_i_d7,pc_i_d8,pc_i_d14,pc_i_h14);
++ wire pc_i_d15,pc_i_h15; handover_counter3 pc_i_fa15(pc_i_h5,pc_i_h6,pc_i_h7,pc_i_d15,pc_i_h15);
++ reg pc_i_p0_0; always @(posedge clk) pc_i_p0_0<=pc_i_d10;
++ reg pc_i_p0_1; always @(posedge clk) pc_i_p0_1<=pc_i_d11;
++ reg pc_i_p1_0; always @(posedge clk) pc_i_p1_0<=pc_i_h10;
++ reg pc_i_p1_1; always @(posedge clk) pc_i_p1_1<=pc_i_h11;
++ reg pc_i_p1_2; always @(posedge clk) pc_i_p1_2<=pc_i_d12;
++ reg pc_i_p1_3; always @(posedge clk) pc_i_p1_3<=pc_i_d13;
++ reg pc_i_p1_4; always @(posedge clk) pc_i_p1_4<=pc_i_d14;
++ reg pc_i_p1_5; always @(posedge clk) pc_i_p1_5<=pc_i_d9;
++ reg pc_i_p1_6; always @(posedge clk) pc_i_p1_6<=pc_i_c15;
++ reg pc_i_p2_0; always @(posedge clk) pc_i_p2_0<=pc_i_h12;
++ reg pc_i_p2_1; always @(posedge clk) pc_i_p2_1<=pc_i_h13;
++ reg pc_i_p2_2; always @(posedge clk) pc_i_p2_2<=pc_i_h14;
++ reg pc_i_p2_3; always @(posedge clk) pc_i_p2_3<=pc_i_d15;
++ reg pc_i_p2_4; always @(posedge clk) pc_i_p2_4<=pc_i_h8;
++ reg pc_i_p2_5; always @(posedge clk) pc_i_p2_5<=pc_i_h9;
++ reg pc_i_p3_0; always @(posedge clk) pc_i_p3_0<=pc_i_h15;
++ wire pc_i_d16,pc_i_h16; handover_counter3 pc_i_fa16(pc_i_p1_0,pc_i_p1_1,pc_i_p1_2,pc_i_d16,pc_i_h16);
++ wire pc_i_d17,pc_i_h17; handover_counter3 pc_i_fa17(pc_i_p1_3,pc_i_p1_4,pc_i_p1_5,pc_i_d17,pc_i_h17);
++ wire pc_i_d18,pc_i_h18; handover_counter3 pc_i_fa18(pc_i_p2_0,pc_i_p2_1,pc_i_p2_2,pc_i_d18,pc_i_h18);
++ wire pc_i_d19,pc_i_h19; handover_counter3 pc_i_fa19(pc_i_p2_3,pc_i_p2_4,pc_i_p2_5,pc_i_d19,pc_i_h19);
++ wire pc_i_d20,pc_i_h20; handover_counter3 pc_i_fa20(pc_i_d16,pc_i_d17,pc_i_p1_6,pc_i_d20,pc_i_h20);
++ wire pc_i_d21,pc_i_h21; handover_counter3 pc_i_fa21(pc_i_h16,pc_i_h17,pc_i_d18,pc_i_d21,pc_i_h21);
++ wire pc_i_d22,pc_i_h22; handover_counter3 pc_i_fa22(pc_i_h18,pc_i_h19,pc_i_p3_0,pc_i_d22,pc_i_h22);
++ wire pc_i_d23,pc_i_h23; handover_counter3 pc_i_fa23(pc_i_h20,pc_i_d21,pc_i_d19,pc_i_d23,pc_i_h23);
++ wire pc_i_d24,pc_i_h24; handover_counter3 pc_i_fa24(pc_i_h23,pc_i_h21,pc_i_d22,pc_i_d24,pc_i_h24);
++ wire pc_i_d25,pc_i_h25; handover_counter3 pc_i_fa25(pc_i_h24,pc_i_h22,1'b1,pc_i_d25,pc_i_h25);
++ reg signed [5:0] dot_i; always @(posedge clk) dot_i<={pc_i_h25,pc_i_d25,pc_i_d24,pc_i_d23,pc_i_d20,pc_i_p0_0}+{1'b1,1'b0,1'b0,1'b0,1'b0,pc_i_p0_1};
++ reg [2:0] ready,sss;reg [2:0] pieces[0:2];reg [4:0] offsets[0:2];integer j;
++ always @(posedge clk) begin
++   ready<=reset ? 0 : {ready[1:0],issuing};
++   sss<={sss[1:0],second};pieces[0]<=part;offsets[0]<=pos;
++   for(j=1;j<=2;j=j+1)begin pieces[j]<=pieces[j-1];offsets[j]<=offsets[j-1];end
++ end
++ reg signed [8:0] acc_r,acc_i,early_r,early_i;
++ wire signed [8:0] sum_r=(pieces[2][1:0]==0 ? 9'sd0 : acc_r)+dot_r;
++ wire signed [8:0] sum_i=(pieces[2][1:0]==0 ? 9'sd0 : acc_i)+dot_i;
++ wire signed [8:0] total_r=sum_r+early_r,total_i=sum_i+early_i;
++ function [8:0] abs9(input signed [8:0] v);
++    begin abs9=v[8] ? -v : v;end
++ endfunction
++ reg final_valid,final_sss;reg [4:0] final_pos;
++ reg [8:0] abs_r,abs_i;
+ 
+-    localparam IDLE=0, SELECT0=1, SELECT1=2, SELECT2=3, PREP=4,
+-        STREAM=5, FINISH_SCAN=6, ANGLE0=7, ANGLE1=8, DELTA=9,
+-        CONVERT=10, MEASURE=11, VERIFY=12, SEND=13;
+-    localparam READ_RATE=14,MULTIPLY=15,TEST_SLOT=16;
+-    reg [4:0] state;
+-    assign cue_address=state==SELECT0 ? {1'b0,look_slot,1'b0} :
+-                       state==SELECT1 ? {1'b0,look_slot,1'b1} : 4'd6+look_slot;
+-    reg [17:0] probe_stamp;
+-    reg [1:0] clock_count;
+-    reg signed [8:0] phase_adjust;
+-    wire [1:0] which_slot=look_slot;
+-    wire signed [17:0] distance=corrected_distance;
+-    wire [17:0] biased=distance+18'd128;
+-    wire center=(biased<=18'd256);
+-    wire past=(biased>=18'd80000 && biased<=18'd80256);
+-    wire previous=(biased>=18'd182144 && biased<=18'd182400);
+-    wire near_clock=center || past || previous;
+-    // ±80000 = ±128 modulo 512. This is the only correction width retained.
+-    wire signed [4:0] step=enabled ? delta : 5'sd0;
+-    wire [8:0] folded=distance[8:0]+(past ? 9'd384-{{4{step[4]}},step} : previous ? 9'd128+{{4{step[4]}},step} : 9'd0);
+-    // Use a conservative ambiguity rule: two supported clocks near the same
+-    // native cold strobe disable promotion, independent of their strength.
+-    wire plausible=which_slot<count && near_clock &&
+-                   which_hz>=-22'sd234375 && which_hz<=22'sd234375;
++ always @(posedge clk) begin
++    acc_r<=sum_r;acc_i<=sum_i;
++    if(pieces[2]==3)begin early_r<=sum_r;early_i<=sum_i;end
++    final_valid<=!reset && ready[2] && pieces[2]==7;final_sss<=sss[2];final_pos<=offsets[2];
++    abs_r<=abs9(total_r);abs_i<=abs9(total_i);
+ 
+-    reg group_id;
+-    reg [6:0] scan_index;
+-    // See the RAM write before issuing its read, including a stalled native CE.
+-    wire signed [9:0] read_age=$signed(sample_counter[9:0]-rd_addr);
+-    wire issue=state==STREAM && read_age>0;
+-    reg feed, feed_group, feed_valid;
+-    reg [5:0] feed_idx;
+-    always @(posedge clk) begin
+-        feed<=issue; feed_group<=group_id;
+-        feed_valid<=issue && scan_index>=31;
+-        feed_idx<=scan_index[5:0]-6'd31;
+-        if(reset) begin feed<=0;feed_valid<=0;end
+-    end
+-    // The release sign matcher has no eligible native TRACK gate for
+-    // approximately 80,000 ticks after this cold strobe. Borrow it for
+-    // 160 issued IQ signs plus its pipeline; its native history re-warms
+-    // in <512 valid samples before any future tracking gate.
+-    assign guide_enable=state==STREAM || state==FINISH_SCAN;
+-    assign guide_feed=feed; assign guide_group=feed_group; assign guide_i=iq[0];assign guide_q=iq[1];
+-    reg feed_delayed, group_delayed;reg [5:0] offset_delayed;
+-    always @(posedge clk) begin feed_delayed<=feed_valid;group_delayed<=feed_group;offset_delayed<=feed_idx;end
+-    reg [4:0] vpipe,gpipe;
+-    reg [5:0] offpipe[0:4];
+-    integer p;
+-    always @(posedge clk) begin
+-        vpipe<=reset ? 0 : {vpipe[3:0],feed_delayed};gpipe<={gpipe[3:0],group_delayed};
+-        offpipe[0]<=offset_delayed;
+-        for(p=1;p<5;p=p+1)offpipe[p]<=offpipe[p-1];
+-    end
+-    function [6:0] magnitude;
+-        input signed [7:0] r,i;
+-        reg [6:0] ar,ai;
+-        begin ar=r[7]?-r:r; ai=i[7]?-i:i;
+-          magnitude=ar>=ai ? ar+(ai>>1) : ai+(ar>>1); end
+-    endfunction
+-    wire [6:0] strength=magnitude(re,im);
+-    (* ram_style="block" *) reg [22:0] first_bank[0:63];
+-    reg [22:0] first_vec;
+-    reg signed [7:0] second_re,second_im;
+-    reg [6:0] second_strength;
+-    reg [5:0] offset;
+-    reg score_valid;
+-    always @(posedge clk) begin
+-        if(vpipe[4] && !gpipe[4]) first_bank[offpipe[4]]<={strength,re,im};
+-        first_vec<=first_bank[offpipe[4]];
+-        second_re<=re;second_im<=im;second_strength<=strength;offset<=offpipe[4];
+-        score_valid<=!reset && vpipe[4] && gpipe[4];
+-    end
+-    wire [7:0] score={1'b0,first_vec[22:16]}+{1'b0,second_strength};
+-    wire both=first_vec[22:16]>=25 && second_strength>=25;
+-    reg [7:0] best_score;
+-    reg tie_best;
+-    reg [5:0] best_offset;
+-    reg signed [7:0] a_re,a_im,b_re,b_im;
+-    always @(posedge clk) begin
+-        if(reset || state==PREP) begin best_score<=0;tie_best<=0;best_offset<=0;end
+-        else if(score_valid && both) begin
+-            if(score>best_score) begin
+-                best_score<=score;best_offset<=offset;tie_best<=0;
+-                a_re<=first_vec[15:8];a_im<=first_vec[7:0];b_re<=second_re;b_im<=second_im;
+-            end else if(score==best_score)tie_best<=1;
+-        end
+-    end
++ end
++ wire [8:0] magnitude=(abs_r>abs_i) ? (abs_r<<1)+abs_i : (abs_i<<1)+abs_r;
++ (* ram_style="distributed" *) reg [8:0] first[0:31];
++ always @(posedge clk)if(final_valid && !final_sss) first[final_pos]<=magnitude;
++ reg check_valid;reg [8:0] pval,sval;reg [4:0] check_pos;
+ 
+-    // Each 32-complex-sign dot product is even, within [-64,64].
+-    // One 1024-entry synchronous atan ROM is time-shared between the slices.
+-    wire signed [7:0] phase_re=state==ANGLE1 ? b_re : a_re;
+-    wire signed [7:0] phase_im=state==ANGLE1 ? b_im : a_im;
+-    wire [6:0] xr=phase_re[7]?-phase_re:phase_re, yi=phase_im[7]?-phase_im:phase_im;
+-    wire [9:0] angle_addr={xr[6]?5'd31:xr[5:1],yi[6]?5'd31:yi[5:1]};
+-    wire [10:0] atan_value;
+-    handover_atan_lut angles(clk,angle_addr,atan_value);
+-    function [11:0] full_phase;
+-        input [10:0] v;input nr,ni;
+-        reg [11:0] upper;
+-        begin upper=nr ? 12'd2048-v : {1'b0,v}; full_phase=ni ? -upper : upper;end
+-    endfunction
+-    reg [11:0] first_angle;
+-    reg signed [11:0] difference;
+-    (* use_dsp="yes" *) reg signed [23:0] hz_product;
+-    wire signed [22:0] hz_est=hz_product>>>4;
+-    wire hz_done, hz_ok;
+-    wire signed [21:0] graded_hz;
+-    handover_frequency_grade freq_check(clk,reset || native_event,state==MEASURE,
+-        hz_est,seed_hz,pss_hz,hz_done,hz_ok,graded_hz);
+-    // Candidate epochs are within ±128 samples of the PSS. Limit correction
+-    // to the measured ±24-sample SSS search; never clamp an exterior winner.
+-    wire signed [7:0] shift=$signed({1'b0,best_offset})-8'sd24;
+-    wire signed [9:0] full_adjust=phase_adjust+shift;
+-    assign correction=full_adjust;
+-    assign last_offset=9'd467-{{1{shift[7]}},shift};
++ always @(posedge clk)begin
++   check_valid<=!reset && final_valid && final_sss;
++   pval<=first[final_pos];sval<=magnitude;check_pos<=final_pos;
+ 
+-    always @(posedge clk) begin
+-        promote<=0;
+-        if(reset) state<=IDLE;
+-        else if(state!=IDLE && native_event) state<=IDLE;
+-        else case(state)
+-          IDLE: if(native_event && !locked && quality>=6500 && count!=0) begin
+-              probe_stamp<=cold_start[17:0]-epoch_step;
+-              look_slot<=0;event_slots<=complete_slots;clock_count<=0;state<=SELECT0;
+-          end
+-          SELECT0: state<=SELECT1;
+-          SELECT1: begin which_deadline<=cue_data[17:0];state<=READ_RATE;end
+-          READ_RATE: begin which_hz<=cue_data;state<=MULTIPLY;end
+-          MULTIPLY: begin
+-              projected<=$signed({1'b0,event_slots})*$signed(cue_data[20:0]);
+-              delta<=cue_data[20:16];state<=SELECT2;
+-          end
+-          SELECT2: begin corrected_distance<=which_deadline-probe_stamp+(enabled ? {{6{projected[27]}},projected[27:16]} : 18'd0);state<=TEST_SLOT;end
+-          TEST_SLOT: begin
+-              if(plausible) begin
+-                  clock_count<=clock_count+1'b1;slot<=which_slot;phase_adjust<=folded;seed_hz<=which_hz;
+-              end
+-              if(look_slot==2)state<=PREP;else begin look_slot<=look_slot+1'b1;state<=SELECT0;end
+-          end
+-          PREP: begin
+-              if(clock_count!=1)state<=IDLE;
+-              else begin
+-                  rd_addr<=cold_start[9:0]+{{1{phase_adjust[8]}},phase_adjust}+10'd260;
+-                  scan_index<=0;group_id<=0;state<=STREAM;
+-              end
+-          end
+-          STREAM: if(issue) begin
+-              if(scan_index==79) begin
+-                  if(group_id)state<=FINISH_SCAN;
+-                  else begin rd_addr<=rd_addr+10'd49;scan_index<=0;group_id<=1;end
+-              end else begin rd_addr<=rd_addr+1'b1;scan_index<=scan_index+1'b1;end
+-          end
+-          FINISH_SCAN: if(score_valid && offset==48)state<=ANGLE0;
+-          ANGLE0: begin
+-              if(best_score<72 || tie_best || best_offset==0 || best_offset==48)state<=IDLE;
+-              else state<=ANGLE1;
+-          end
+-          ANGLE1: begin first_angle<=full_phase(atan_value,a_re[7],a_im[7]);state<=DELTA;end
+-          DELTA: begin difference<=full_phase(atan_value,b_re[7],b_im[7])-first_angle;state<=CONVERT;end
+-          CONVERT:begin hz_product<=difference*12'sd1831;state<=MEASURE;end
+-          MEASURE: state<=VERIFY;
+-          VERIFY: if(hz_done) begin
+-              if(hz_ok && !locked) begin measured_hz<=graded_hz;state<=SEND;end
+-              else state<=IDLE;
+-          end
+-          SEND: begin promote<=!locked;state<=IDLE;end
+-          default:state<=IDLE;
+-        endcase
+-    end
++ end
++ wire [9:0] combined={1'b0,pval}+{1'b0,sval};
++ reg [4:0] best_pos;
++ reg pass_slices,tie;
++ reg best_updated;
++ always @(posedge clk)begin
++   best_updated<=!reset && check_valid && combined>best_score;
++   if(reset || state==BEGIN_SEARCH)begin best_score<=0;pass_slices<=0;tie<=0;end
++   else if(check_valid) begin
++     if(combined>best_score)begin
++       best_score<=combined;pass_slices<=pval>=60 && sval>=60;tie<=0;best_pos<=check_pos;
++
++     end else if(combined==best_score)tie<=1;
++   end
++ end
++ // Stream both halves of both sync symbols through one angle ROM. Using the
++ // phase change within each symbol cancels its unknown absolute phase.
++ reg signed [7:0] half_r,half_i;
++ reg half_end,half_second,half_late;
++ reg [4:0] half_pos;
++ always @(posedge clk)begin
++   half_r<=sum_r;half_i<=sum_i;
++   half_end<=!reset && ready[2] && pieces[2][1:0]==3;
++   half_second<=sss[2];half_late<=pieces[2][2];half_pos<=offsets[2];
++ end
++ wire [6:0] ax=half_r[7]?-half_r:half_r, ay=half_i[7]?-half_i:half_i;
++ wire [9:0] angle_address={ax[6]?5'd31:ax[5:1],ay[6]?5'd31:ay[5:1]};
++ wire [10:0] angle;
++ handover_atan_lut angle_table(clk,angle_address,angle);
++ function [11:0] phase(input [10:0] at,input nr,ni);
++   reg inv; reg [11:0] directed;
++   begin
++     inv=nr ^ ni;
++     directed=({1'b0,at} ^ {12{inv}}) + inv;
++     phase={nr ^ directed[11],directed[10:0]};
++   end
++ endfunction
++ reg end1,second1,late1,re_sign,im_sign,nonzero;
++ reg [4:0] pos1;
++ always @(posedge clk)begin
++   end1<=!reset && half_end;second1<=half_second;late1<=half_late;pos1<=half_pos;
++   re_sign<=half_r[7];im_sign<=half_i[7];nonzero<=|angle_address;
++ end
++ reg [11:0] early_phase,late_phase;
++ reg early_ok,delta_ok;
++ reg write_pss_delta;
++ reg [4:0] delta_pos;
++ wire [11:0] this_phase=phase(angle,re_sign,im_sign);
++ always @(posedge clk)begin
++   if(end1 && !late1)begin early_phase<=this_phase;early_ok<=nonzero;end
++   if(end1 && late1)begin late_phase<=this_phase;delta_ok<=early_ok && nonzero;end
++   write_pss_delta<=!reset && end1 && late1 && !second1;
++   delta_pos<=pos1;
++ end
++ // At each SSS winner the PSS phase advance for its exact delay is already
++ // available. Modulo subtraction handles wrap at a symbol half or at ±pi.
++ wire signed [11:0] phase_step=late_phase-early_phase;
++ (* ram_style="distributed" *) reg [12:0] pss_delta[0:31];
++ always @(posedge clk)if(write_pss_delta)pss_delta[delta_pos]<={delta_ok,phase_step};
++ reg signed [11:0] selected_pss,selected_sss;
++ reg both_valid;
++ always @(posedge clk)if(best_updated)begin
++   selected_sss<=phase_step;
++   selected_pss<=pss_delta[best_pos][11:0];
++   both_valid<=delta_ok && pss_delta[best_pos][12];
++ end
++ reg signed [11:0] phase_difference,delta;
++ wire coherent=phase_difference>=-12'sd1024 && phase_difference<=12'sd1024;
++
++
++ assign evaluated=!reset && count!=0 && state==ATAN_A;
++ assign detail={tie,best_pos==0 || best_pos==24,pass_slices};
++ wire [9:0] start_low=base[9:0]+{5'd0,best_pos}-10'd12;
++ // Frame age is below one page. Keep the preceding page tag for samples across wrap.
++ reg [53:0] previous_page;
++ always @(posedge clk) if(valid && (&tick[9:0])) previous_page<=tick[63:10];
++ assign stamp={tick[9:0]<start_low ? previous_page : tick[63:10],start_low};
++ always @(posedge clk) begin
++   publish<=0;private_offer<=0;
++   if(reset || count==0) begin state<=LOAD_E;index<=0;usable<=0;end
++   else case(state)
++     LOAD_E:state<=LOAD_H;
++     LOAD_H:begin loaded_epoch<=cue_data[17:0];state<=LOAD_R;end
++     LOAD_R:begin
++       usable[index]<=index<count && initial_age>=-80016 && initial_age<=80016 &&
++                       $signed(cue_data)>=-22'sd234375 && $signed(cue_data)<=22'sd234375;
++       state<=LOAD_COMMIT;
++     end
++     LOAD_COMMIT:begin
++       clocks[index]<={loaded_epoch,16'd0};
++       if(index==2)begin index<=0;state<=POLL;end else begin index<=index+1'b1;state<=LOAD_E;end
++     end
++     POLL:begin
++       if(usable[index] && age>=266)begin
++         take_window<=age<=286 && fresh>=300;
++         base<=cursor[33:16];slot<=index;state<=ADV_RATE;
++       end else index<=index==2 ? 0 : index+1'b1;
++     end
++     ADV_RATE:begin seed_hz<=cue_data;state<=ADV_LOW;end
++     ADV_LOW:begin
++        frac_sum<={1'b0,cursor[15:0]}+(period_enable ? {1'b0,cue_data[15:0]} : 17'd0);
++        increment<=period_enable ? cue_data[20:16] : 5'd0;state<=ADV_HIGH;
++     end
++     ADV_HIGH:begin
++        advanced<=base+18'd80000+{{13{increment[4]}},increment}+frac_sum[16];state<=ADV_WRITE;
++     end
++     ADV_WRITE:begin clocks[index]<={advanced,frac_sum[15:0]};
++       if(take_window)begin index<=0;ambiguous<=0;state<=CHECK;end
++       else begin index<=index==2 ? 0 : index+1'b1;state<=POLL;end
++     end
++     CHECK:begin
++       if(index!=slot && usable[index] && overlaps)ambiguous<=1;
++       if(index==2)state<=BEGIN_SEARCH;else index<=index+1'b1;
++     end
++     BEGIN_SEARCH:begin index<=0;pos<=0;part<=0;state<=ambiguous ? POLL : READ_P;end
++     READ_P,READ_S:begin
++       part<=part+1'b1;
++       if(part==7)begin pos<=pos+1'b1;if(pos==24)begin pos<=0;state<=second ? FLUSH : WAIT_S;end end
++     end
++     WAIT_S:if($signed(tick[17:0]-base)>=18'sd528)state<=READ_S;
++     FLUSH:if(check_valid && check_pos==24)state<=ATAN_A;
++     ATAN_A:if(best_score<150 || !pass_slices || tie || best_pos==0 || best_pos==24)begin
++       private_offer<=!id_mode && !tie && best_score>=85 && best_pos!=0 && best_pos!=24;
++       state<=POLL;end
++            else state<=ATAN_B;
++     ATAN_B:begin phase_difference<=selected_pss-selected_sss;state<=PHASE;end
++     PHASE:begin delta<=selected_sss+(phase_difference>>>1);state<=CFO;end
++     CFO:begin residual_q4<=delta*12'sd1890-scaled_offset;state<=TIME0;end
++     TIME0,TIME1,TIME2,TIME3:begin
++        if(state==TIME0)local_hz<=seed_hz+measured_difference;
++        state<=state+1'b1;
++     end
++     REPORT:begin publish<=frequency_ok && both_valid && coherent;
++       private_offer<=!id_mode && !(frequency_ok && both_valid && coherent);state<=POLL;end
++     default:begin index<=0;state<=LOAD_E;end
++   endcase
++ end
++endmodule
++module forecast_templates(input clk,input [8:0] address,output reg [31:0] masks);
++(* rom_style="block" *) reg [31:0] data[0:511];
++initial begin
++ data[64]=32'h9de1cfcb;
++ data[65]=32'he52743f6;
++ data[66]=32'h639b3034;
++ data[67]=32'he52f43f6;
++ data[68]=32'hc3db323c;
++ data[69]=32'hf52d63f6;
++ data[70]=32'hc3db323c;
++ data[71]=32'hc7cb723e;
++ data[72]=32'h95f62639;
++ data[73]=32'h26db31f2;
++ data[74]=32'h461dbb45;
++ data[75]=32'h9860c980;
++ data[76]=32'h6a318e11;
++ data[77]=32'h00860071;
++ data[78]=32'he186ecb6;
++ data[79]=32'hb13b5285;
++ data[80]=32'h9de1cfcb;
++ data[81]=32'h65e64bf6;
++ data[82]=32'h621e3034;
++ data[83]=32'h67e64af6;
++ data[84]=32'h721e3834;
++ data[85]=32'h67f64af6;
++ data[86]=32'h721e3834;
++ data[87]=32'h323e3834;
++ data[88]=32'h95f62639;
++ data[89]=32'h27faf162;
++ data[90]=32'h071dbb47;
++ data[91]=32'hd8c0c78a;
++ data[92]=32'h0e31970b;
++ data[93]=32'h0073d779;
++ data[94]=32'hecb61e79;
++ data[95]=32'h52854ec4;
++ data[96]=32'h9de1cfcb;
++ data[97]=32'h63f64ad2;
++ data[98]=32'h323e3c24;
++ data[99]=32'h43f61ad0;
++ data[100]=32'h32349c64;
++ data[101]=32'h4bf69a58;
++ data[102]=32'h30348de1;
++ data[103]=32'h3834cdc1;
++ data[104]=32'h95f66639;
++ data[105]=32'h23f2f960;
++ data[106]=32'h8705b9c2;
++ data[107]=32'hc980279f;
++ data[108]=32'h870195ce;
++ data[109]=32'h8779ff8d;
++ data[110]=32'h5e791249;
++ data[111]=32'h4ec4ad7a;
++ data[112]=32'h8de1cfcb;
++ data[113]=32'h43f61ad2;
++ data[114]=32'h32349c64;
++ data[115]=32'h4af69819;
++ data[116]=32'h3c24cdc1;
++ data[117]=32'h1ad8bc09;
++ data[118]=32'h9de1cfcb;
++ data[119]=32'hcdc1c3cb;
++ data[120]=32'h95f66639;
++ data[121]=32'h23f2d960;
++ data[122]=32'hbb45b9c2;
++ data[123]=32'hc78a273f;
++ data[124]=32'h974bf1ce;
++ data[125]=32'hff8d798e;
++ data[126]=32'h1a49a186;
++ data[127]=32'had7ab13b;
++ data[0]=32'h8de1cfcb;
++ data[1]=32'h43f61ad8;
++ data[2]=32'h30349de1;
++ data[3]=32'h1ad0bc09;
++ data[4]=32'h9de1cfcb;
++ data[5]=32'hbc09e52d;
++ data[6]=32'hcfcb631b;
++ data[7]=32'hc3cb323e;
++ data[8]=32'h97f66639;
++ data[9]=32'hf1f2d924;
++ data[10]=32'hbb45f8e2;
++ data[11]=32'h271f3e7f;
++ data[12]=32'hb5ce68f6;
++ data[13]=32'h798e0006;
++ data[14]=32'ha1c6e1b6;
++ data[15]=32'hb13b528f;
++ data[16]=32'hcde1c7cb;
++ data[17]=32'h4bf69a58;
++ data[18]=32'h3c34cdc1;
++ data[19]=32'h9c19b509;
++ data[20]=32'hcdc343db;
++ data[21]=32'he52d63f6;
++ data[22]=32'h639b3234;
++ data[23]=32'h323e3c34;
++ data[24]=32'h97f66239;
++ data[25]=32'hf1f2d904;
++ data[26]=32'hb94278fa;
++ data[27]=32'h273f3875;
++ data[28]=32'h71ce6a35;
++ data[29]=32'h00868073;
++ data[30]=32'he1865eb9;
++ data[31]=32'h528f4ec4;
++ data[32]=32'hcde1c7cb;
++ data[33]=32'h0af69c19;
++ data[34]=32'h9c24cdc3;
++ data[35]=32'hbc09e52d;
++ data[36]=32'hc7cb321e;
++ data[37]=32'h63e64af6;
++ data[38]=32'h323c9c24;
++ data[39]=32'h3c34cdc1;
++ data[40]=32'h97766239;
++ data[41]=32'hf962dc0d;
++ data[42]=32'hb9c244ba;
++ data[43]=32'h3e7fd8e0;
++ data[44]=32'h68f40e31;
++ data[45]=32'h0072ff79;
++ data[46]=32'h5cb61e79;
++ data[47]=32'h4ec4ad70;
++ data[48]=32'hcde1c7cb;
++ data[49]=32'h1ad2bc09;
++ data[50]=32'h9de0cfcb;
++ data[51]=32'hf50963e6;
++ data[52]=32'h63db323c;
++ data[53]=32'h4bf69a58;
++ data[54]=32'hbc24cdc1;
++ data[55]=32'hcdc1c3cb;
++ data[56]=32'h97366239;
++ data[57]=32'hd960dc0d;
++ data[58]=32'hf8e244ba;
++ data[59]=32'hb875d8c0;
++ data[60]=32'h6a358711;
++ data[61]=32'hc771ff8d;
++ data[62]=32'h1e79a349;
++ data[63]=32'had70b13b;
++ data[192]=32'h69b1c35f;
++ data[193]=32'h884ddff4;
++ data[194]=32'h69b1c35f;
++ data[195]=32'h77b2200b;
++ data[196]=32'h944e7ca0;
++ data[197]=32'h884ddff4;
++ data[198]=32'h6bb1835f;
++ data[199]=32'h7ca06bb1;
++ data[200]=32'hb05a22d7;
++ data[201]=32'hc996fb31;
++ data[202]=32'h3700c0f9;
++ data[203]=32'hc39dd6b0;
++ data[204]=32'h82496831;
++ data[205]=32'h243768dc;
++ data[206]=32'h67605f8d;
++ data[207]=32'h83e46839;
++ data[208]=32'h6bb1835f;
++ data[209]=32'h987cdff4;
++ data[210]=32'hcbb9924f;
++ data[211]=32'h6703204d;
++ data[212]=32'h344469b1;
++ data[213]=32'hdaf477b2;
++ data[214]=32'hc35f964e;
++ data[215]=32'h6bb1835f;
++ data[216]=32'hb05a22d7;
++ data[217]=32'he996b371;
++ data[218]=32'h3690c0fb;
++ data[219]=32'hd2919670;
++ data[220]=32'h42397c30;
++ data[221]=32'h689edbc8;
++ data[222]=32'h578d989f;
++ data[223]=32'h68397c1b;
++ data[224]=32'h6bb1835f;
++ data[225]=32'h987cdfb4;
++ data[226]=32'hcbb9964e;
++ data[227]=32'h200b884d;
++ data[228]=32'h6ca04bb9;
++ data[229]=32'h7fb2270b;
++ data[230]=32'h964e3480;
++ data[231]=32'h835f944e;
++ data[232]=32'hb05a22d7;
++ data[233]=32'heb94b369;
++ data[234]=32'ha6b8c8fb;
++ data[235]=32'hd6b03c62;
++ data[236]=32'h6831fdf6;
++ data[237]=32'hd8cc9761;
++ data[238]=32'h988fa87b;
++ data[239]=32'h7c1b97c6;
++ data[240]=32'h6bb1835f;
++ data[241]=32'hdaf477b2;
++ data[242]=32'h835f964e;
++ data[243]=32'h804dd8fc;
++ data[244]=32'h69b1cb7f;
++ data[245]=32'h6783204b;
++ data[246]=32'h344469b1;
++ data[247]=32'h944e7ca0;
++ data[248]=32'hb05a2ad7;
++ data[249]=32'hfb153369;
++ data[250]=32'hc0b9c8ff;
++ data[251]=32'hb6702d6e;
++ data[252]=32'h7db09dce;
++ data[253]=32'hdf602733;
++ data[254]=32'ha87b6770;
++ data[255]=32'h97c683e4;
++ data[128]=32'h4bb1835f;
++ data[129]=32'hdff477b2;
++ data[130]=32'h925f3446;
++ data[131]=32'h984ddff4;
++ data[132]=32'hcbb9964f;
++ data[133]=32'h200b987c;
++ data[134]=32'h69b0cbb9;
++ data[135]=32'h7ca04bb1;
++ data[136]=32'hb05a2ad7;
++ data[137]=32'hbb313669;
++ data[138]=32'hc0fbc96f;
++ data[139]=32'h3c60694f;
++ data[140]=32'hfdd683ce;
++ data[141]=32'hb7332437;
++ data[142]=32'h67726780;
++ data[143]=32'h83e46839;
++ data[144]=32'h4bb1935f;
++ data[145]=32'hdff467b2;
++ data[146]=32'h964f3446;
++ data[147]=32'hd8fc7fb0;
++ data[148]=32'h835f944e;
++ data[149]=32'h984ddff4;
++ data[150]=32'hcbb9964f;
++ data[151]=32'h4bb1935f;
++ data[152]=32'hb05a2ad7;
++ data[153]=32'hb3311669;
++ data[154]=32'hc8fb5967;
++ data[155]=32'h296ec18f;
++ data[156]=32'h97ce8249;
++ data[157]=32'h243748de;
++ data[158]=32'h67a0dc8d;
++ data[159]=32'h68397c1b;
++ data[160]=32'hcbb1935f;
++ data[161]=32'h5fb42783;
++ data[162]=32'h964e7c80;
++ data[163]=32'hdff467b2;
++ data[164]=32'h964f3446;
++ data[165]=32'hdaf477b2;
++ data[166]=32'h925f3446;
++ data[167]=32'h935fb44e;
++ data[168]=32'hb25a2ad7;
++ data[169]=32'hb3691469;
++ data[170]=32'hc8ff3f47;
++ data[171]=32'h694fc39f;
++ data[172]=32'h83ce4229;
++ data[173]=32'h689edbcc;
++ data[174]=32'hdc8d985f;
++ data[175]=32'h7c1b97c6;
++ data[176]=32'hcbb1935f;
++ data[177]=32'h77b2250b;
++ data[178]=32'h344e6ca0;
++ data[179]=32'h77b02703;
++ data[180]=32'h344e6ca0;
++ data[181]=32'h77b42703;
++ data[182]=32'h344e6ca0;
++ data[183]=32'h344e6ca0;
++ data[184]=32'hb25a2ed7;
++ data[185]=32'h336904eb;
++ data[186]=32'hc9ff3f06;
++ data[187]=32'hc18fd691;
++ data[188]=32'h02496831;
++ data[189]=32'hd8cc9761;
++ data[190]=32'h981fa272;
++ data[191]=32'h97c683e6;
++end
++always @(posedge clk) masks<=data[address];
+ endmodule
+ 
+ module handover_atan_lut(input clk,input [9:0] addr,output reg [10:0] data);
+@@ -5871,3 +6436,1704 @@
+         end
+     end
+ endmodule
++
++module forecast_pair_count #(parameter [63:0] INIT=0)(input a,b,c,d, output low,high);
++`ifdef SYNTHESIS
++ LUT6_2 #(.INIT(INIT)) lut(.I0(a),.I1(b),.I2(c),.I3(d),.I4(1'b0),.I5(1'b1),.O5(low),.O6(high));
++`else
++ assign low=INIT[{2'b00,d,c,b,a}]; assign high=INIT[{2'b10,d,c,b,a}];
++`endif
++endmodule
++
++// Three matched frequency probes on two complete CFO-corrected preambles.
++// One DSP serves all complex products, energy, and squared correlation norms.
++module xyz_strong_check(input clk, reset, start, sample_valid,
++    input [9:0] sample_index, input signed [15:0] sample_i,sample_q,
++    output captured, output reg complete, qualified);
++    localparam IDLE=0, CAPTURE=1, FETCH=2, SCALE=3, M0=4, M1=5,
++        M2=6, M3=7, M4=8, M5=9, NEXT=10, SQ0=11, SQ1=12,
++        SQ2=13, SYMBOL=14, GRADE=15;
++    reg [4:0] state;
++    reg [1:0] probe;
++    reg symbol;
++    reg [7:0] pos;
++    wire capturing = state==CAPTURE && sample_valid && !sample_index[9] &&
++                     sample_index[7:0]>=4 && sample_index[7:0]<=243;
++    assign captured=capturing;
++    wire prefetch=state==NEXT && pos>=235 && pos<243;
++    wire [7:0] read_pos=prefetch ? pos+1'b1 : pos;
++    wire [8:0] read_addr={symbol,read_pos};
++    (* ram_style="block" *) reg [27:0] samples[0:511];
++    reg [27:0] pair;
++    always @(posedge clk) begin
++        if(capturing) samples[sample_index[8:0]]<={sample_i[15:2],sample_q[15:2]};
++        pair<=samples[read_addr];
++    end
++    wire [12:0] mag_i=sample_i[14:2]^{13{sample_i[15]}};
++    wire [12:0] mag_q=sample_q[14:2]^{13{sample_q[15]}};
++    reg [12:0] span;
++    reg [3:0] shift;
++    function [3:0] block_shift(input [12:0] s);
++        integer j;
++        begin block_shift=0;for(j=0;j<13;j=j+1)if(s[j])block_shift=j;end
++    endfunction
++    function signed [9:0] normalized(input signed [13:0] s,input [3:0] highest);
++        reg signed [21:0] expanded;
++        begin expanded=$signed({s,8'b0});normalized=expanded>>>highest;end
++    endfunction
++    reg signed [9:0] si,sq;
++    // SCALE consumes I one clock ahead of Q, which is first used at M1.
++    wire signed [13:0] component=state==SCALE ? pair[27:14] : pair[13:0];
++    wire signed [9:0] scaled=normalized(component,shift);
++    wire signed [8:0] ci,cq;
++    xyz_strong_coeffs templates(.clk(clk),.addr({probe,symbol,read_pos}),.ci(ci),.cq(cq));
++        localparam RE=0,IM=1,EN=2,POW=3,FIRST_POW=4,FIRST_E9=5,CENTRAL=6,BOUND=7;
++    localparam T0=16,T1=17,T2=18,T3=19,T4=20,T5=21,T6=22,T7=23;
++    (* ram_style="distributed" *) reg [35:0] bank[0:7];
++    reg [2:0] left_addr,right_addr,dest;
++    reg write_bank,use_sum,clear_base,minus,copy_only,double_out;
++    reg signed [17:0] ma,mb;
++    wire [35:0] left=bank[left_addr], right=bank[right_addr];
++    always @* begin
++        left_addr=RE;right_addr=RE;dest=RE;
++        write_bank=0;use_sum=0;clear_base=0;minus=0;copy_only=0;double_out=0;
++        ma=si;mb=ci;
++        case(state)
++          M1:begin ma=sq;mb=cq;write_bank=1;clear_base=pos==4;end
++          M2:begin ma=sq;mb=ci;write_bank=1;end
++          M3:begin ma=si;mb=cq;write_bank=1;left_addr=IM;dest=IM;clear_base=pos==4;end
++          M4:begin ma=si;mb=si;write_bank=1;left_addr=IM;dest=IM;minus=1;end
++          M5:begin ma=sq;mb=sq;write_bank=1;left_addr=EN;dest=EN;clear_base=pos==4;end
++          NEXT:begin left_addr=EN;dest=EN;write_bank=1;end
++          SQ0:begin ma=$signed(right)>>>7;mb=ma;end
++          SQ1:begin right_addr=IM;ma=$signed(right)>>>7;mb=ma;clear_base=1;dest=POW;write_bank=1;end
++          SQ2:begin left_addr=POW;dest=POW;write_bank=1;end
++          T0:begin left_addr=EN;right_addr=EN;use_sum=1;dest=EN;write_bank=1;end
++          T1:begin left_addr=POW;right_addr=EN;minus=1;use_sum=1;end
++          T2:begin
++              left_addr=symbol ? FIRST_E9 : EN;right_addr=EN;copy_only=!symbol;
++              use_sum=1;dest=symbol ? BOUND : FIRST_E9;double_out=symbol;write_bank=1;
++          end
++          T3:begin
++              left_addr=symbol ? FIRST_POW : POW;right_addr=POW;copy_only=!symbol;
++              use_sum=1;dest=symbol ? POW : FIRST_POW;write_bank=1;
++          end
++          T4:begin left_addr=POW;right_addr=probe==0 ? BOUND : CENTRAL;minus=1;use_sum=1;end
++          T5:begin left_addr=POW;copy_only=1;use_sum=1;dest=CENTRAL;write_bank=symbol && probe==0;end
++          default: ;
++        endcase
++    end
++    wire [47:0] ab=state==T0 ? {9'd0,right,3'd0} : {12'd0,right};
++    wire [47:0] mac;
++    wire [47:0] addend={12'd0,left};
++    wire [6:0] opmode=use_sum ? (copy_only ? 7'b0110000 : 7'b0110011) :
++                                (clear_base ? 7'b0000101 : 7'b0110101);
++`ifdef SYNTHESIS
++    DSP48E1 #(.AREG(0),.ACASCREG(0),.BREG(0),.BCASCREG(0),.ADREG(0),.DREG(0),
++        .CREG(0),.PREG(0),.MREG(1),.INMODEREG(0),.ALUMODEREG(0),.OPMODEREG(0),
++        .CARRYINSELREG(0),.CARRYINREG(0),.USE_MULT("DYNAMIC")) pooled_mac(
++        .CLK(clk),.A(use_sum ? ab[47:18] : {{12{ma[17]}},ma}),.B(use_sum ? ab[17:0] : mb),.C(addend),.D(25'd0),.P(mac),
++        .ACIN(30'd0),.BCIN(18'd0),.PCIN(48'd0),.CARRYIN(1'b0),.CARRYCASCIN(1'b0),
++        .MULTSIGNIN(1'b0),.ALUMODE(minus ? 4'b0011 : 4'b0000),
++        .OPMODE(opmode),.INMODE(5'd0),.CARRYINSEL(3'd0),
++        .CEA1(1'b0),.CEA2(1'b0),.CEAD(1'b0),.CEB1(1'b0),.CEB2(1'b0),.CEC(1'b0),.CED(1'b0),
++        .CECTRL(1'b0),.CEALUMODE(1'b0),.CEINMODE(1'b0),.CEM(1'b1),.CEP(1'b0),
++        .CECARRYIN(1'b0),.RSTA(1'b0),.RSTALLCARRYIN(1'b0),.RSTALUMODE(1'b0),.RSTB(1'b0),
++        .RSTC(1'b0),.RSTCTRL(1'b0),.RSTD(1'b0),.RSTINMODE(1'b0),.RSTM(1'b0),.RSTP(1'b0));
++`else
++    reg signed [35:0] product;
++    always @(posedge clk) product<=ma*mb;
++    wire [47:0] x=use_sum ? (copy_only ? 0 : ab) : {{12{product[35]}},product};
++    wire [47:0] z=clear_base ? 0 : addend;
++    assign mac=minus ? z-x : z+x;
++`endif
++    always @(posedge clk) if(write_bank) bank[dest]<=double_out ? {mac[34:0],1'b0} : mac[35:0];
++    reg nonzero,own_ok,pair_ok;
++    // The two nonnegative threshold operands occupy 36 bits. Explicitly compare
++    // them instead of inferring a borrow from the DSP's unused upper input pins.
++    wire threshold_below = left < right;
++    always @(posedge clk) begin
++        complete<=0;qualified<=0;
++        if(reset)state<=IDLE;
++        else case(state)
++          IDLE:if(start)begin span<=0;state<=CAPTURE;end
++          CAPTURE:begin
++            if(capturing)span<=span|mag_i|mag_q;
++            if(sample_valid && sample_index==500)begin shift<=block_shift(span);probe<=0;symbol<=0;pos<=4;state<=FETCH;end
++          end
++          FETCH:state<=SCALE;
++          SCALE:begin si<=scaled;state<=M0;end
++          M0:begin sq<=scaled;state<=M1;end
++          M1:state<=M2;M2:state<=M3;M3:state<=M4;M4:state<=M5;M5:state<=NEXT;
++          NEXT:if(pos==243)state<=SQ0;else begin pos<=pos+1'b1;state<=prefetch ? SCALE : FETCH;end
++          SQ0:state<=SQ1;SQ1:state<=SQ2;SQ2:state<=T0;
++          T0:begin nonzero<=|left;state<=T1;end
++          T1:begin own_ok<=nonzero && !threshold_below;state<=T2;end
++          T2:state<=T3;T3:state<=T4;
++          T4:begin pair_ok<=probe==0 ? !threshold_below : threshold_below;state<=T5;end
++          T5:state<=T6;T6:state<=T7;T7:state<=SYMBOL;
++          SYMBOL:begin
++              if(probe==0 && !own_ok)begin complete<=1;state<=IDLE;end
++              else if(!symbol)begin symbol<=1;pos<=4;state<=FETCH;end
++              else state<=GRADE;
++          end
++          GRADE:begin
++              if(!pair_ok)begin complete<=1;state<=IDLE;end
++              else if(probe==2)begin complete<=1;qualified<=1;state<=IDLE;end
++              else begin probe<=probe+1'b1;symbol<=0;pos<=4;state<=FETCH;end
++          end
++          default:state<=IDLE;
++        endcase
++    end
++endmodule
++
++module xyz_strong_coeffs(input clk,input [10:0] addr,output wire signed [8:0] ci,cq);
++(* rom_style="block" *) reg [17:0] data[0:1535];
++reg [17:0] q; assign {ci,cq}=q; always @(posedge clk) q<=data[addr];
++initial begin
++data[4]=18'h0ba1f;
++data[5]=18'h021f6;
++data[6]=18'h323d6;
++data[7]=18'h09f9c;
++data[8]=18'h3a594;
++data[9]=18'h39412;
++data[10]=18'h0cc48;
++data[11]=18'h10036;
++data[12]=18'h0b01f;
++data[13]=18'h02fd9;
++data[14]=18'h03252;
++data[15]=18'h00427;
++data[16]=18'h397fd;
++data[17]=18'h3afd7;
++data[18]=18'h073f9;
++data[19]=18'h05e3d;
++data[20]=18'h0f420;
++data[21]=18'h3779e;
++data[22]=18'h3ed55;
++data[23]=18'h0502c;
++data[24]=18'h2bff7;
++data[25]=18'h01775;
++data[26]=18'h343e0;
++data[27]=18'h363d2;
++data[28]=18'h01da2;
++data[29]=18'h3c003;
++data[30]=18'h0a1f3;
++data[31]=18'h3d844;
++data[32]=18'h005ac;
++data[33]=18'h3b1fa;
++data[34]=18'h3dcb5;
++data[35]=18'h3f9db;
++data[36]=18'h369be;
++data[37]=18'h3f7f7;
++data[38]=18'h07068;
++data[39]=18'h31c21;
++data[40]=18'h3c475;
++data[41]=18'h0740f;
++data[42]=18'h3a78b;
++data[43]=18'h36f8b;
++data[44]=18'h393b3;
++data[45]=18'h3ae13;
++data[46]=18'h035ae;
++data[47]=18'h02bdf;
++data[48]=18'h05421;
++data[49]=18'h01639;
++data[50]=18'h399e5;
++data[51]=18'h3fdb3;
++data[52]=18'h359a1;
++data[53]=18'h00677;
++data[54]=18'h34692;
++data[55]=18'h3f9c5;
++data[56]=18'h0f661;
++data[57]=18'h3566f;
++data[58]=18'h0704c;
++data[59]=18'h0545c;
++data[60]=18'h37c39;
++data[61]=18'h03220;
++data[62]=18'h385c7;
++data[63]=18'h035f2;
++data[64]=18'h07b8e;
++data[65]=18'h379f1;
++data[66]=18'h35484;
++data[67]=18'h3f1e2;
++data[68]=18'h3f99e;
++data[69]=18'h3e3f5;
++data[70]=18'h3fc77;
++data[71]=18'h30fd8;
++data[72]=18'h35651;
++data[73]=18'h0482c;
++data[74]=18'h04188;
++data[75]=18'h00d75;
++data[76]=18'h3ffa2;
++data[77]=18'h3a9f8;
++data[78]=18'h089cc;
++data[79]=18'h04bf1;
++data[80]=18'h01e33;
++data[81]=18'h3d035;
++data[82]=18'h3cbcd;
++data[83]=18'h055bf;
++data[84]=18'h3e582;
++data[85]=18'h37e64;
++data[86]=18'h2c043;
++data[87]=18'h03fce;
++data[88]=18'h05a96;
++data[89]=18'h2f62b;
++data[90]=18'h0045e;
++data[91]=18'h3dc63;
++data[92]=18'h35209;
++data[93]=18'h00428;
++data[94]=18'h3ddae;
++data[95]=18'h03c03;
++data[96]=18'h0e7c5;
++data[97]=18'h3a3cd;
++data[98]=18'h2dc3b;
++data[99]=18'h017e2;
++data[100]=18'h06bad;
++data[101]=18'h3f5ee;
++data[102]=18'h37661;
++data[103]=18'h3699a;
++data[104]=18'h31811;
++data[105]=18'h00839;
++data[106]=18'h0bfb0;
++data[107]=18'h0a992;
++data[108]=18'h069b2;
++data[109]=18'h3c1e0;
++data[110]=18'h0adfc;
++data[111]=18'h04e08;
++data[112]=18'h3de32;
++data[113]=18'h39c1e;
++data[114]=18'h00fc6;
++data[115]=18'h091e3;
++data[116]=18'h07991;
++data[117]=18'h3222c;
++data[118]=18'h2addb;
++data[119]=18'h06de8;
++data[120]=18'h39e95;
++data[121]=18'h2f7d7;
++data[122]=18'h3984e;
++data[123]=18'h37047;
++data[124]=18'h369d5;
++data[125]=18'h3d622;
++data[126]=18'h041b2;
++data[127]=18'h02c13;
++data[128]=18'h10012;
++data[129]=18'h3edbb;
++data[130]=18'h2cfdc;
++data[131]=18'h035ee;
++data[132]=18'h0b7da;
++data[133]=18'h00bee;
++data[134]=18'h32027;
++data[135]=18'h3f981;
++data[136]=18'h32fcc;
++data[137]=18'h3c631;
++data[138]=18'h0f9f5;
++data[139]=18'h109d6;
++data[140]=18'h0afde;
++data[141]=18'h3f3d3;
++data[142]=18'h0902e;
++data[143]=18'h0361d;
++data[144]=18'h3aa20;
++data[145]=18'h38dfc;
++data[146]=18'h04fd5;
++data[147]=18'h09612;
++data[148]=18'h0e3c7;
++data[149]=18'h319e5;
++data[150]=18'h31581;
++data[151]=18'h0740b;
++data[152]=18'h3065e;
++data[153]=18'h35592;
++data[154]=18'h35222;
++data[155]=18'h33a11;
++data[156]=18'h3b5b1;
++data[157]=18'h3b610;
++data[158]=18'h08fd3;
++data[159]=18'h00e1d;
++data[160]=18'h0be58;
++data[161]=18'h041c2;
++data[162]=18'h32f8b;
++data[163]=18'h03e00;
++data[164]=18'h0c015;
++data[165]=18'h01ff5;
++data[166]=18'h31be0;
++data[167]=18'h08b95;
++data[168]=18'h39199;
++data[169]=18'h39817;
++data[170]=18'h0d83e;
++data[171]=18'h10a29;
++data[172]=18'h0b616;
++data[173]=18'h027d7;
++data[174]=18'h0424f;
++data[175]=18'h00c27;
++data[176]=18'h39601;
++data[177]=18'h3a7dc;
++data[178]=18'h071f3;
++data[179]=18'h06839;
++data[180]=18'h0fa12;
++data[181]=18'h361a7;
++data[182]=18'h3d154;
++data[183]=18'h0522a;
++data[184]=18'h2c605;
++data[185]=18'h3f375;
++data[186]=18'h34bea;
++data[187]=18'h34bd5;
++data[188]=18'h01daa;
++data[189]=18'h3b3f8;
++data[190]=18'h0a803;
++data[191]=18'h3ea1c;
++data[192]=18'h0367e;
++data[193]=18'h07bdf;
++data[194]=18'h3db64;
++data[195]=18'h03412;
++data[196]=18'h08648;
++data[197]=18'h027ff;
++data[198]=18'h369a4;
++data[199]=18'h0edd0;
++data[200]=18'h01b8b;
++data[201]=18'h391f5;
++data[202]=18'h06c71;
++data[203]=18'h0aa6e;
++data[204]=18'h07c46;
++data[205]=18'h04fea;
++data[206]=18'h3dc54;
++data[207]=18'h3dc23;
++data[208]=18'h3a9e3;
++data[209]=18'h3e1c8;
++data[210]=18'h06c15;
++data[211]=18'h0144d;
++data[212]=18'h0b857;
++data[213]=18'h3e38a;
++data[214]=18'h09f65;
++data[215]=18'h0123a;
++data[216]=18'h2fbab;
++data[217]=18'h0958a;
++data[218]=18'h385ba;
++data[219]=18'h39da9;
++data[220]=18'h07bc1;
++data[221]=18'h3c9e3;
++data[222]=18'h08633;
++data[223]=18'h3ce11;
++data[224]=18'h39c77;
++data[225]=18'h08a08;
++data[226]=18'h09575;
++data[227]=18'h0161d;
++data[228]=18'h01c62;
++data[229]=18'h0200a;
++data[230]=18'h3ed8a;
++data[231]=18'h0f81c;
++data[232]=18'h09ba8;
++data[233]=18'h3b1d7;
++data[234]=18'h3d87b;
++data[235]=18'h00e8b;
++data[236]=18'h0145d;
++data[237]=18'h05a04;
++data[238]=18'h3823a;
++data[239]=18'h3ba13;
++data[240]=18'h3d9cf;
++data[241]=18'h027c9;
++data[242]=18'h04030;
++data[243]=18'h3ba44;
++data[260]=18'h06dfa;
++data[261]=18'h3462e;
++data[262]=18'h3341a;
++data[263]=18'h053dd;
++data[264]=18'h0cc34;
++data[265]=18'h05625;
++data[266]=18'h39007;
++data[267]=18'h2ae13;
++data[268]=18'h3f017;
++data[269]=18'h08802;
++data[270]=18'h00863;
++data[271]=18'h3a7c3;
++data[272]=18'h3e813;
++data[273]=18'h04dde;
++data[274]=18'h0279f;
++data[275]=18'h3a24b;
++data[276]=18'h3e193;
++data[277]=18'h067eb;
++data[278]=18'h04409;
++data[279]=18'h3ae12;
++data[280]=18'h33de2;
++data[281]=18'h02a14;
++data[282]=18'h15828;
++data[283]=18'h045af;
++data[284]=18'h05605;
++data[285]=18'h13ff9;
++data[286]=18'h16fd9;
++data[287]=18'h3cf97;
++data[288]=18'h335fb;
++data[289]=18'h3a633;
++data[290]=18'h2ffd7;
++data[291]=18'h03627;
++data[292]=18'h3dc18;
++data[293]=18'h3b424;
++data[294]=18'h3b1a2;
++data[295]=18'h03575;
++data[296]=18'h0b9ad;
++data[297]=18'h3f1b0;
++data[298]=18'h3f1fa;
++data[299]=18'h3cfa6;
++data[300]=18'h2d9af;
++data[301]=18'h3fbf4;
++data[302]=18'h0e037;
++data[303]=18'h3897f;
++data[304]=18'h013f7;
++data[305]=18'h3f41a;
++data[306]=18'h34e44;
++data[307]=18'h353da;
++data[308]=18'h3b5d6;
++data[309]=18'h3b02e;
++data[310]=18'h01329;
++data[311]=18'h3e5f2;
++data[312]=18'h3da0f;
++data[313]=18'h0766b;
++data[314]=18'h00453;
++data[315]=18'h3b21c;
++data[316]=18'h0563f;
++data[317]=18'h3ca04;
++data[318]=18'h37bd0;
++data[319]=18'h083a6;
++data[320]=18'h05801;
++data[321]=18'h3aa88;
++data[322]=18'h125f2;
++data[323]=18'h067fb;
++data[324]=18'h3a41c;
++data[325]=18'h09bdb;
++data[326]=18'h3ac1b;
++data[327]=18'h3a7ba;
++data[328]=18'h35d8f;
++data[329]=18'h00fc8;
++data[330]=18'h0923c;
++data[331]=18'h0b9ab;
++data[332]=18'h3e65b;
++data[333]=18'h3422d;
++data[334]=18'h2e3c2;
++data[335]=18'h03c09;
++data[336]=18'h0a838;
++data[337]=18'h0460f;
++data[338]=18'h017b1;
++data[339]=18'h06e7d;
++data[340]=18'h0d22a;
++data[341]=18'h0a821;
++data[342]=18'h0fc1a;
++data[343]=18'h3f814;
++data[344]=18'h39ddd;
++data[345]=18'h30c83;
++data[346]=18'h3cc0d;
++data[347]=18'h041ef;
++data[348]=18'h3602d;
++data[349]=18'h03730;
++data[350]=18'h02e0c;
++data[351]=18'h2f37a;
++data[352]=18'h345ea;
++data[353]=18'h3ac3b;
++data[354]=18'h3f7d4;
++data[355]=18'h05e24;
++data[356]=18'h08419;
++data[357]=18'h33224;
++data[358]=18'h39a14;
++data[359]=18'h01fe9;
++data[360]=18'h2e221;
++data[361]=18'h03fc2;
++data[362]=18'h179de;
++data[363]=18'h35441;
++data[364]=18'h05167;
++data[365]=18'h135c9;
++data[366]=18'h059c6;
++data[367]=18'h10fe9;
++data[368]=18'h36de9;
++data[369]=18'h05126;
++data[370]=18'h01607;
++data[371]=18'h385d2;
++data[372]=18'h053f1;
++data[373]=18'h04c50;
++data[374]=18'h053f9;
++data[375]=18'h06420;
++data[376]=18'h0900e;
++data[377]=18'h03be6;
++data[378]=18'h3ff7c;
++data[379]=18'h34826;
++data[380]=18'h3f62d;
++data[381]=18'h08234;
++data[382]=18'h05e38;
++data[383]=18'h3af96;
++data[384]=18'h009d4;
++data[385]=18'h05806;
++data[386]=18'h3dc03;
++data[387]=18'h3e7fe;
++data[388]=18'h3bff1;
++data[389]=18'h0504f;
++data[390]=18'h0e7ff;
++data[391]=18'h0426c;
++data[392]=18'h3f7cc;
++data[393]=18'h02d8b;
++data[394]=18'h06824;
++data[395]=18'h0a416;
++data[396]=18'h0082e;
++data[397]=18'h3c7f8;
++data[398]=18'h3245e;
++data[399]=18'h3fff9;
++data[400]=18'h01c36;
++data[401]=18'h081e1;
++data[402]=18'h0edb0;
++data[403]=18'h3b06c;
++data[404]=18'h399ff;
++data[405]=18'h04610;
++data[406]=18'h07213;
++data[407]=18'h3d5dd;
++data[408]=18'h2ba51;
++data[409]=18'h39844;
++data[410]=18'h08dfd;
++data[411]=18'h36a21;
++data[412]=18'h03222;
++data[413]=18'h06ffd;
++data[414]=18'h35bfe;
++data[415]=18'h3e9ba;
++data[416]=18'h3fbf9;
++data[417]=18'h00c1b;
++data[418]=18'h3e7eb;
++data[419]=18'h019b6;
++data[420]=18'h33bb6;
++data[421]=18'h3fdfe;
++data[422]=18'h06475;
++data[423]=18'h0b030;
++data[424]=18'h0fbfb;
++data[425]=18'h07fe7;
++data[426]=18'h3ff86;
++data[427]=18'h31c77;
++data[428]=18'h37228;
++data[429]=18'h3ec3f;
++data[430]=18'h3b980;
++data[431]=18'h3cda5;
++data[432]=18'h3a226;
++data[433]=18'h2f94e;
++data[434]=18'h0e3d2;
++data[435]=18'h097e5;
++data[436]=18'h3320a;
++data[437]=18'h08fec;
++data[438]=18'h0261a;
++data[439]=18'h3a46f;
++data[440]=18'h3a7c4;
++data[441]=18'h31594;
++data[442]=18'h3e5ed;
++data[443]=18'h03040;
++data[444]=18'h3c030;
++data[445]=18'h32a35;
++data[446]=18'h38c1d;
++data[447]=18'h3fc39;
++data[448]=18'h3d66a;
++data[449]=18'h00279;
++data[450]=18'h3b47b;
++data[451]=18'h3c808;
++data[452]=18'h31017;
++data[453]=18'h08ff0;
++data[454]=18'h0afea;
++data[455]=18'h29026;
++data[456]=18'h36b7a;
++data[457]=18'h34d77;
++data[458]=18'h35a52;
++data[459]=18'h077e1;
++data[460]=18'h0400e;
++data[461]=18'h33036;
++data[462]=18'h379c5;
++data[463]=18'h301b5;
++data[464]=18'h389f7;
++data[465]=18'h0d812;
++data[466]=18'h027d4;
++data[467]=18'h0ac11;
++data[468]=18'h0981f;
++data[469]=18'h31fd3;
++data[470]=18'h035d1;
++data[471]=18'h38189;
++data[472]=18'h34e2f;
++data[473]=18'h07df9;
++data[474]=18'h2d83c;
++data[475]=18'h3f0d4;
++data[476]=18'h3703a;
++data[477]=18'h2a1f0;
++data[478]=18'h39585;
++data[479]=18'h3da32;
++data[480]=18'h0f038;
++data[481]=18'h3fdb6;
++data[482]=18'h02403;
++data[483]=18'h01822;
++data[484]=18'h04409;
++data[485]=18'h04a25;
++data[486]=18'h03fa1;
++data[487]=18'h03018;
++data[488]=18'h01461;
++data[489]=18'h3fe43;
++data[490]=18'h2ce6e;
++data[491]=18'h05dbd;
++data[492]=18'h3f822;
++data[493]=18'h00bd7;
++data[494]=18'h30032;
++data[495]=18'h39013;
++data[496]=18'h109f5;
++data[497]=18'h3e623;
++data[498]=18'h0178f;
++data[499]=18'h3e03e;
++data[516]=18'h0a635;
++data[517]=18'h025fa;
++data[518]=18'h33dbc;
++data[519]=18'h0cbb2;
++data[520]=18'h3db8c;
++data[521]=18'h39005;
++data[522]=18'h0a45e;
++data[523]=18'h0e052;
++data[524]=18'h09e33;
++data[525]=18'h03fe0;
++data[526]=18'h00c56;
++data[527]=18'h3f227;
++data[528]=18'h39bf1;
++data[529]=18'h3c3cf;
++data[530]=18'h07206;
++data[531]=18'h04246;
++data[532]=18'h0e039;
++data[533]=18'h3a392;
++data[534]=18'h03556;
++data[535]=18'h03c34;
++data[536]=18'h2cbd6;
++data[537]=18'h0517a;
++data[538]=18'h353cd;
++data[539]=18'h379c3;
++data[540]=18'h043a7;
++data[541]=18'h3c1fd;
++data[542]=18'h0a203;
++data[543]=18'h3be3f;
++data[544]=18'h025ae;
++data[545]=18'h3b5f2;
++data[546]=18'h39aaf;
++data[547]=18'h005db;
++data[548]=18'h383b1;
++data[549]=18'h3fbf6;
++data[550]=18'h04870;
++data[551]=18'h3140d;
++data[552]=18'h39e6e;
++data[553]=18'h06e19;
++data[554]=18'h3d185;
++data[555]=18'h39981;
++data[556]=18'h3adab;
++data[557]=18'h3a80c;
++data[558]=18'h04fb3;
++data[559]=18'h035e3;
++data[560]=18'h04827;
++data[561]=18'h0023a;
++data[562]=18'h3a3de;
++data[563]=18'h013b3;
++data[564]=18'h37996;
++data[565]=18'h3e476;
++data[566]=18'h31e83;
++data[567]=18'h00bc5;
++data[568]=18'h0d872;
++data[569]=18'h33a62;
++data[570]=18'h05a53;
++data[571]=18'h03a60;
++data[572]=18'h36e2f;
++data[573]=18'h02823;
++data[574]=18'h395c0;
++data[575]=18'h039f5;
++data[576]=18'h09796;
++data[577]=18'h37de9;
++data[578]=18'h33478;
++data[579]=18'h3f7e1;
++data[580]=18'h00f9e;
++data[581]=18'h3e7f3;
++data[582]=18'h3e276;
++data[583]=18'h319cb;
++data[584]=18'h34647;
++data[585]=18'h03e30;
++data[586]=18'h0598c;
++data[587]=18'h02977;
++data[588]=18'h011a3;
++data[589]=18'h3abf3;
++data[590]=18'h093d3;
++data[591]=18'h04df4;
++data[592]=18'h01434;
++data[593]=18'h3c833;
++data[594]=18'h3d3cb;
++data[595]=18'h061c3;
++data[596]=18'h3f982;
++data[597]=18'h36e5e;
++data[598]=18'h2b636;
++data[599]=18'h045d0;
++data[600]=18'h04299;
++data[601]=18'h2f021;
++data[602]=18'h3f85e;
++data[603]=18'h3ce62;
++data[604]=18'h35203;
++data[605]=18'h3fe28;
++data[606]=18'h3e7ad;
++data[607]=18'h03a05;
++data[608]=18'h0edcc;
++data[609]=18'h3a7ca;
++data[610]=18'h2d633;
++data[611]=18'h019e3;
++data[612]=18'h073b0;
++data[613]=18'h3f7ee;
++data[614]=18'h36c5d;
++data[615]=18'h37197;
++data[616]=18'h3160d;
++data[617]=18'h00439;
++data[618]=18'h0c5b3;
++data[619]=18'h0b195;
++data[620]=18'h06fb4;
++data[621]=18'h3c3df;
++data[622]=18'h0adff;
++data[623]=18'h04e09;
++data[624]=18'h3dc32;
++data[625]=18'h39c1d;
++data[626]=18'h011c7;
++data[627]=18'h091e5;
++data[628]=18'h07d92;
++data[629]=18'h3222b;
++data[630]=18'h2afd9;
++data[631]=18'h06de9;
++data[632]=18'h39c94;
++data[633]=18'h2f7d6;
++data[634]=18'h3984e;
++data[635]=18'h37047;
++data[636]=18'h369d5;
++data[637]=18'h3d622;
++data[638]=18'h041b2;
++data[639]=18'h02e13;
++data[640]=18'h10011;
++data[641]=18'h3edbb;
++data[642]=18'h2cdde;
++data[643]=18'h033ed;
++data[644]=18'h0b5d9;
++data[645]=18'h00bee;
++data[646]=18'h3222a;
++data[647]=18'h3f381;
++data[648]=18'h32dcf;
++data[649]=18'h3c831;
++data[650]=18'h0f9f1;
++data[651]=18'h107d2;
++data[652]=18'h0addb;
++data[653]=18'h3efd4;
++data[654]=18'h0942b;
++data[655]=18'h0381c;
++data[656]=18'h3ae21;
++data[657]=18'h38dff;
++data[658]=18'h04bd3;
++data[659]=18'h0980e;
++data[660]=18'h0ddc2;
++data[661]=18'h317eb;
++data[662]=18'h30788;
++data[663]=18'h07408;
++data[664]=18'h31065;
++data[665]=18'h34998;
++data[666]=18'h35628;
++data[667]=18'h33c18;
++data[668]=18'h3abb4;
++data[669]=18'h3b812;
++data[670]=18'h087ce;
++data[671]=18'h0121c;
++data[672]=18'h0ca50;
++data[673]=18'h037c0;
++data[674]=18'h31b94;
++data[675]=18'h03ffd;
++data[676]=18'h0c40d;
++data[677]=18'h01df3;
++data[678]=18'h317ea;
++data[679]=18'h0778f;
++data[680]=18'h37d9f;
++data[681]=18'h39e1c;
++data[682]=18'h0e433;
++data[683]=18'h1101c;
++data[684]=18'h0ba0d;
++data[685]=18'h01fd5;
++data[686]=18'h0524b;
++data[687]=18'h01427;
++data[688]=18'h39607;
++data[689]=18'h39fe1;
++data[690]=18'h06fec;
++data[691]=18'h07433;
++data[692]=18'h0fc03;
++data[693]=18'h34db2;
++data[694]=18'h3a758;
++data[695]=18'h05c25;
++data[696]=18'h2ca19;
++data[697]=18'h3cf77;
++data[698]=18'h347f6;
++data[699]=18'h341e2;
++data[700]=18'h005a9;
++data[701]=18'h3b1fd;
++data[702]=18'h0a9f8;
++data[703]=18'h3f21d;
++data[704]=18'h05a79;
++data[705]=18'h071d7;
++data[706]=18'h3ad68;
++data[707]=18'h0380e;
++data[708]=18'h09a3d;
++data[709]=18'h025fc;
++data[710]=18'h34fb1;
++data[711]=18'h0dbbe;
++data[712]=18'h3f58b;
++data[713]=18'h38fff;
++data[714]=18'h08e66;
++data[715]=18'h0cc5e;
++data[716]=18'h0923b;
++data[717]=18'h047e3;
++data[718]=18'h3f856;
++data[719]=18'h3ea26;
++data[720]=18'h39feb;
++data[721]=18'h3cdcc;
++data[722]=18'h0720b;
++data[723]=18'h02e4a;
++data[724]=18'h0d644;
++data[725]=18'h3b98f;
++data[726]=18'h06159;
++data[727]=18'h02837;
++data[728]=18'h2dfc5;
++data[729]=18'h0637d;
++data[730]=18'h36bc8;
++data[731]=18'h37bb5;
++data[732]=18'h05fb6;
++data[733]=18'h3bfe9;
++data[734]=18'h09824;
++data[735]=18'h3d615;
++data[736]=18'h3d07f;
++data[737]=18'h08bf9;
++data[738]=18'h05568;
++data[739]=18'h0221a;
++data[740]=18'h0445c;
++data[741]=18'h02406;
++data[742]=18'h3b98f;
++data[743]=18'h10000;
++data[744]=18'h06f99;
++data[745]=18'h3a1e2;
++data[746]=18'h0107c;
++data[747]=18'h04e85;
++data[748]=18'h04058;
++data[749]=18'h05bf9;
++data[750]=18'h3a248;
++data[751]=18'h3c61b;
++data[752]=18'h3c3d5;
++data[753]=18'h00bc6;
++data[754]=18'h05427;
++data[755]=18'h3de4b;
++data[772]=18'h06c08;
++data[773]=18'h33616;
++data[774]=18'h32e00;
++data[775]=18'h061e7;
++data[776]=18'h0ae4b;
++data[777]=18'h0422e;
++data[778]=18'h391fa;
++data[779]=18'h2afeb;
++data[780]=18'h3e615;
++data[781]=18'h08411;
++data[782]=18'h3da61;
++data[783]=18'h3c5bb;
++data[784]=18'h3e00f;
++data[785]=18'h059e7;
++data[786]=18'h051a5;
++data[787]=18'h3843f;
++data[788]=18'h01192;
++data[789]=18'h06ff7;
++data[790]=18'h03e10;
++data[791]=18'h3aa09;
++data[792]=18'h34dcf;
++data[793]=18'h02217;
++data[794]=18'h1424a;
++data[795]=18'h065b8;
++data[796]=18'h0520d;
++data[797]=18'h13a18;
++data[798]=18'h177fe;
++data[799]=18'h3f994;
++data[800]=18'h33be8;
++data[801]=18'h3942a;
++data[802]=18'h313c0;
++data[803]=18'h0262b;
++data[804]=18'h3d414;
++data[805]=18'h3a81c;
++data[806]=18'h3d39c;
++data[807]=18'h0657c;
++data[808]=18'h0d3be;
++data[809]=18'h00db0;
++data[810]=18'h3f3f8;
++data[811]=18'h3eda4;
++data[812]=18'h2f997;
++data[813]=18'h3fff4;
++data[814]=18'h0cc49;
++data[815]=18'h3b577;
++data[816]=18'h017f9;
++data[817]=18'h3ec19;
++data[818]=18'h33c35;
++data[819]=18'h361cd;
++data[820]=18'h3c3d1;
++data[821]=18'h3a428;
++data[822]=18'h0512c;
++data[823]=18'h3e9f0;
++data[824]=18'h3d60c;
++data[825]=18'h05873;
++data[826]=18'h3ec52;
++data[827]=18'h3aa16;
++data[828]=18'h04645;
++data[829]=18'h3ca01;
++data[830]=18'h387c7;
++data[831]=18'h099af;
++data[832]=18'h05607;
++data[833]=18'h38a82;
++data[834]=18'h12604;
++data[835]=18'h06601;
++data[836]=18'h39e17;
++data[837]=18'h0a1e4;
++data[838]=18'h3a616;
++data[839]=18'h3b7b6;
++data[840]=18'h37587;
++data[841]=18'h01bc9;
++data[842]=18'h08444;
++data[843]=18'h0c9b5;
++data[844]=18'h3d459;
++data[845]=18'h33a24;
++data[846]=18'h2f1b4;
++data[847]=18'h03a0c;
++data[848]=18'h09e40;
++data[849]=18'h04412;
++data[850]=18'h025b2;
++data[851]=18'h05881;
++data[852]=18'h0ca33;
++data[853]=18'h0a228;
++data[854]=18'h0f624;
++data[855]=18'h3f614;
++data[856]=18'h3a1da;
++data[857]=18'h2fa7a;
++data[858]=18'h3ca0b;
++data[859]=18'h043f1;
++data[860]=18'h35a28;
++data[861]=18'h05132;
++data[862]=18'h02c0e;
++data[863]=18'h30372;
++data[864]=18'h349e5;
++data[865]=18'h3a638;
++data[866]=18'h3fbd4;
++data[867]=18'h05a27;
++data[868]=18'h0821c;
++data[869]=18'h3301f;
++data[870]=18'h39812;
++data[871]=18'h021ea;
++data[872]=18'h2e01b;
++data[873]=18'h043c3;
++data[874]=18'h17be5;
++data[875]=18'h3503e;
++data[876]=18'h05968;
++data[877]=18'h139cd;
++data[878]=18'h05bc7;
++data[879]=18'h111ec;
++data[880]=18'h36fe8;
++data[881]=18'h05927;
++data[882]=18'h01608;
++data[883]=18'h385d1;
++data[884]=18'h053f2;
++data[885]=18'h04a50;
++data[886]=18'h053f9;
++data[887]=18'h06420;
++data[888]=18'h0900f;
++data[889]=18'h03be6;
++data[890]=18'h3ff7c;
++data[891]=18'h34826;
++data[892]=18'h3f62d;
++data[893]=18'h08234;
++data[894]=18'h05e38;
++data[895]=18'h3ad96;
++data[896]=18'h009d4;
++data[897]=18'h05a05;
++data[898]=18'h3dc03;
++data[899]=18'h3e7fe;
++data[900]=18'h3bff1;
++data[901]=18'h0524e;
++data[902]=18'h0e7fd;
++data[903]=18'h0466b;
++data[904]=18'h3f5cd;
++data[905]=18'h0258b;
++data[906]=18'h06a22;
++data[907]=18'h0a413;
++data[908]=18'h00c2e;
++data[909]=18'h3c7f9;
++data[910]=18'h32a62;
++data[911]=18'h3fff9;
++data[912]=18'h02235;
++data[913]=18'h07dde;
++data[914]=18'h0e7ab;
++data[915]=18'h3ba6e;
++data[916]=18'h39802;
++data[917]=18'h0480e;
++data[918]=18'h07410;
++data[919]=18'h3d1de;
++data[920]=18'h2c45a;
++data[921]=18'h3a247;
++data[922]=18'h08df8;
++data[923]=18'h37026;
++data[924]=18'h03620;
++data[925]=18'h06ff9;
++data[926]=18'h35a04;
++data[927]=18'h3dfbb;
++data[928]=18'h3f9f9;
++data[929]=18'h0101a;
++data[930]=18'h3e5ec;
++data[931]=18'h00db5;
++data[932]=18'h32fbf;
++data[933]=18'h3fdfe;
++data[934]=18'h07870;
++data[935]=18'h0b828;
++data[936]=18'h0f9ef;
++data[937]=18'h079e1;
++data[938]=18'h3e786;
++data[939]=18'h33682;
++data[940]=18'h37c2f;
++data[941]=18'h3fa40;
++data[942]=18'h39d84;
++data[943]=18'h3b9a8;
++data[944]=18'h3aa2b;
++data[945]=18'h2d15e;
++data[946]=18'h0d7c5;
++data[947]=18'h08fdd;
++data[948]=18'h33616;
++data[949]=18'h089e4;
++data[950]=18'h02c17;
++data[951]=18'h3c074;
++data[952]=18'h399ca;
++data[953]=18'h2fba4;
++data[954]=18'h3e1ef;
++data[955]=18'h0423c;
++data[956]=18'h3ce34;
++data[957]=18'h33a43;
++data[958]=18'h39425;
++data[959]=18'h00c39;
++data[960]=18'h3f66c;
++data[961]=18'h02477;
++data[962]=18'h3da80;
++data[963]=18'h3ca0c;
++data[964]=18'h31a29;
++data[965]=18'h089e6;
++data[966]=18'h0a5dc;
++data[967]=18'h2a043;
++data[968]=18'h34388;
++data[969]=18'h32387;
++data[970]=18'h3765e;
++data[971]=18'h06bd8;
++data[972]=18'h04408;
++data[973]=18'h34647;
++data[974]=18'h367d1;
++data[975]=18'h2ebcc;
++data[976]=18'h38802;
++data[977]=18'h0ddff;
++data[978]=18'h017d2;
++data[979]=18'h0ae01;
++data[980]=18'h0a010;
++data[981]=18'h311e9;
++data[982]=18'h023cd;
++data[983]=18'h35797;
++data[984]=18'h3643f;
++data[985]=18'h079ed;
++data[986]=18'h2f658;
++data[987]=18'h044d2;
++data[988]=18'h38a47;
++data[989]=18'h2a015;
++data[990]=18'h36593;
++data[991]=18'h3f035;
++data[992]=18'h1021d;
++data[993]=18'h3dfb8;
++data[994]=18'h025ff;
++data[995]=18'h0261e;
++data[996]=18'h04601;
++data[997]=18'h0581c;
++data[998]=18'h0159c;
++data[999]=18'h03a12;
++data[1000]=18'h03e5d;
++data[1001]=18'h01c42;
++data[1002]=18'h3088e;
++data[1003]=18'h03bb4;
++data[1004]=18'h00822;
++data[1005]=18'h3f9d7;
++data[1006]=18'h3204f;
++data[1007]=18'h39e20;
++data[1008]=18'h0fbd6;
++data[1009]=18'h3f825;
++data[1010]=18'h3df8f;
++data[1011]=18'h3fe40;
++data[1028]=18'h0c407;
++data[1029]=18'h01bf2;
++data[1030]=18'h315f2;
++data[1031]=18'h06b8c;
++data[1032]=18'h373a3;
++data[1033]=18'h3a01e;
++data[1034]=18'h0e82e;
++data[1035]=18'h11216;
++data[1036]=18'h0ba0a;
++data[1037]=18'h01dd5;
++data[1038]=18'h0564a;
++data[1039]=18'h01626;
++data[1040]=18'h39809;
++data[1041]=18'h39fe1;
++data[1042]=18'h06ded;
++data[1043]=18'h07631;
++data[1044]=18'h0fc05;
++data[1045]=18'h351af;
++data[1046]=18'h3a55b;
++data[1047]=18'h06223;
++data[1048]=18'h2c219;
++data[1049]=18'h3df75;
++data[1050]=18'h339f4;
++data[1051]=18'h353e3;
++data[1052]=18'h3f7a1;
++data[1053]=18'h3c209;
++data[1054]=18'h099e4;
++data[1055]=18'h3f247;
++data[1056]=18'h3e5ad;
++data[1057]=18'h3b001;
++data[1058]=18'h020b5;
++data[1059]=18'h3ebdc;
++data[1060]=18'h353cd;
++data[1061]=18'h3f5f8;
++data[1062]=18'h0925c;
++data[1063]=18'h32c35;
++data[1064]=18'h3ee78;
++data[1065]=18'h07805;
++data[1066]=18'h38194;
++data[1067]=18'h34999;
++data[1068]=18'h37bbe;
++data[1069]=18'h3b41a;
++data[1070]=18'h01baa;
++data[1071]=18'h01fdc;
++data[1072]=18'h05c1a;
++data[1073]=18'h02637;
++data[1074]=18'h393ee;
++data[1075]=18'h3e5b4;
++data[1076]=18'h33faf;
++data[1077]=18'h02a75;
++data[1078]=18'h3729e;
++data[1079]=18'h3e9c6;
++data[1080]=18'h10e4f;
++data[1081]=18'h3787a;
++data[1082]=18'h08243;
++data[1083]=18'h06c55;
++data[1084]=18'h38c41;
++data[1085]=18'h03a1c;
++data[1086]=18'h377d0;
++data[1087]=18'h031ef;
++data[1088]=18'h05d87;
++data[1089]=18'h377fa;
++data[1090]=18'h3748d;
++data[1091]=18'h3e9e3;
++data[1092]=18'h3e19f;
++data[1093]=18'h3e1f7;
++data[1094]=18'h01876;
++data[1095]=18'h307e6;
++data[1096]=18'h36859;
++data[1097]=18'h05028;
++data[1098]=18'h02785;
++data[1099]=18'h3f175;
++data[1100]=18'h3eba3;
++data[1101]=18'h3a7fc;
++data[1102]=18'h07fc6;
++data[1103]=18'h047ed;
++data[1104]=18'h02631;
++data[1105]=18'h3da37;
++data[1106]=18'h3c1cf;
++data[1107]=18'h04bbc;
++data[1108]=18'h3cf84;
++data[1109]=18'h38e69;
++data[1110]=18'h2cc4f;
++data[1111]=18'h037cb;
++data[1112]=18'h07092;
++data[1113]=18'h2fe34;
++data[1114]=18'h0125d;
++data[1115]=18'h3ea64;
++data[1116]=18'h3540e;
++data[1117]=18'h00a28;
++data[1118]=18'h3d3af;
++data[1119]=18'h03c01;
++data[1120]=18'h0e1bf;
++data[1121]=18'h39dd0;
++data[1122]=18'h2e242;
++data[1123]=18'h013e2;
++data[1124]=18'h063aa;
++data[1125]=18'h3f3ef;
++data[1126]=18'h37e64;
++data[1127]=18'h35f9d;
++data[1128]=18'h31a16;
++data[1129]=18'h00c38;
++data[1130]=18'h0b9ac;
++data[1131]=18'h0a38f;
++data[1132]=18'h065b1;
++data[1133]=18'h3bfe1;
++data[1134]=18'h0adfa;
++data[1135]=18'h04e07;
++data[1136]=18'h3e033;
++data[1137]=18'h39e1f;
++data[1138]=18'h00dc6;
++data[1139]=18'h08fe2;
++data[1140]=18'h07790;
++data[1141]=18'h3242e;
++data[1142]=18'h2addd;
++data[1143]=18'h06de8;
++data[1144]=18'h3a095;
++data[1145]=18'h2f7d8;
++data[1146]=18'h3984e;
++data[1147]=18'h37247;
++data[1148]=18'h369d5;
++data[1149]=18'h3d422;
++data[1150]=18'h041b3;
++data[1151]=18'h02c14;
++data[1152]=18'h10013;
++data[1153]=18'h3efbb;
++data[1154]=18'h2cfda;
++data[1155]=18'h035ee;
++data[1156]=18'h0b9dc;
++data[1157]=18'h00dee;
++data[1158]=18'h31e25;
++data[1159]=18'h3ff80;
++data[1160]=18'h331c9;
++data[1161]=18'h3c230;
++data[1162]=18'h0f9f8;
++data[1163]=18'h10dda;
++data[1164]=18'h0b3e1;
++data[1165]=18'h3f5d3;
++data[1166]=18'h08e31;
++data[1167]=18'h0341e;
++data[1168]=18'h3a81e;
++data[1169]=18'h38df9;
++data[1170]=18'h053d7;
++data[1171]=18'h09415;
++data[1172]=18'h0e9cd;
++data[1173]=18'h31ddf;
++data[1174]=18'h3237b;
++data[1175]=18'h0720f;
++data[1176]=18'h2fa56;
++data[1177]=18'h3638d;
++data[1178]=18'h34e1d;
++data[1179]=18'h3380b;
++data[1180]=18'h3bfaf;
++data[1181]=18'h3b40d;
++data[1182]=18'h095d8;
++data[1183]=18'h00a1d;
++data[1184]=18'h0b05f;
++data[1185]=18'h049c5;
++data[1186]=18'h34183;
++data[1187]=18'h03e02;
++data[1188]=18'h0bc1d;
++data[1189]=18'h021f6;
++data[1190]=18'h323d6;
++data[1191]=18'h09f9c;
++data[1192]=18'h3a394;
++data[1193]=18'h39412;
++data[1194]=18'h0cc48;
++data[1195]=18'h10036;
++data[1196]=18'h0b020;
++data[1197]=18'h031d9;
++data[1198]=18'h03052;
++data[1199]=18'h00228;
++data[1200]=18'h397fc;
++data[1201]=18'h3afd7;
++data[1202]=18'h075f9;
++data[1203]=18'h05a3f;
++data[1204]=18'h0f421;
++data[1205]=18'h3779e;
++data[1206]=18'h3fb53;
++data[1207]=18'h0462f;
++data[1208]=18'h2c9f1;
++data[1209]=18'h01775;
++data[1210]=18'h351df;
++data[1211]=18'h357ca;
++data[1212]=18'h033ac;
++data[1213]=18'h3b5f2;
++data[1214]=18'h0a60f;
++data[1215]=18'h3e41a;
++data[1216]=18'h01281;
++data[1217]=18'h085e8;
++data[1218]=18'h00962;
++data[1219]=18'h02e15;
++data[1220]=18'h06e52;
++data[1221]=18'h02602;
++data[1222]=18'h3879a;
++data[1223]=18'h0f9e3;
++data[1224]=18'h03f8f;
++data[1225]=18'h397ed;
++data[1226]=18'h04478;
++data[1227]=18'h0847a;
++data[1228]=18'h06250;
++data[1229]=18'h057f1;
++data[1230]=18'h3c04f;
++data[1231]=18'h3d020;
++data[1232]=18'h3b5db;
++data[1233]=18'h3f5c6;
++data[1234]=18'h0621f;
++data[1235]=18'h3f64d;
++data[1236]=18'h09666;
++data[1237]=18'h01189;
++data[1238]=18'h0d577;
++data[1239]=18'h3fc3b;
++data[1240]=18'h32193;
++data[1241]=18'h0bf9a;
++data[1242]=18'h3a3af;
++data[1243]=18'h3c1a1;
++data[1244]=18'h091cf;
++data[1245]=18'h3d7de;
++data[1246]=18'h06e3f;
++data[1247]=18'h3ca0b;
++data[1248]=18'h36c6a;
++data[1249]=18'h08417;
++data[1250]=18'h0cd87;
++data[1251]=18'h00a1f;
++data[1252]=18'h3f062;
++data[1253]=18'h01a0d;
++data[1254]=18'h0238a;
++data[1255]=18'h0e637;
++data[1256]=18'h0bfbb;
++data[1257]=18'h3c7d0;
++data[1258]=18'h3a073;
++data[1259]=18'h3ce89;
++data[1260]=18'h3e85d;
++data[1261]=18'h0560f;
++data[1262]=18'h36a2a;
++data[1263]=18'h3b40a;
++data[1264]=18'h3f3cb;
++data[1265]=18'h041cf;
++data[1266]=18'h02637;
++data[1267]=18'h39a3a;
++data[1284]=18'h067ed;
++data[1285]=18'h36444;
++data[1286]=18'h34632;
++data[1287]=18'h03fd4;
++data[1288]=18'h0e01a;
++data[1289]=18'h06419;
++data[1290]=18'h39814;
++data[1291]=18'h2c03a;
++data[1292]=18'h3fc18;
++data[1293]=18'h087f2;
++data[1294]=18'h03460;
++data[1295]=18'h38fcf;
++data[1296]=18'h3f215;
++data[1297]=18'h03bd6;
++data[1298]=18'h3fb9d;
++data[1299]=18'h3c454;
++data[1300]=18'h3b399;
++data[1301]=18'h05de1;
++data[1302]=18'h04602;
++data[1303]=18'h3b81a;
++data[1304]=18'h335f7;
++data[1305]=18'h0320f;
++data[1306]=18'h16204;
++data[1307]=18'h023aa;
++data[1308]=18'h057fc;
++data[1309]=18'h135da;
++data[1310]=18'h159b7;
++data[1311]=18'h3a79d;
++data[1312]=18'h3360f;
++data[1313]=18'h3ba3b;
++data[1314]=18'h2f5f0;
++data[1315]=18'h04421;
++data[1316]=18'h3e61b;
++data[1317]=18'h3c22a;
++data[1318]=18'h391ab;
++data[1319]=18'h00373;
++data[1320]=18'h0999e;
++data[1321]=18'h3d7b2;
++data[1322]=18'h3effb;
++data[1323]=18'h3b1ac;
++data[1324]=18'h2c3c8;
++data[1325]=18'h3f7f5;
++data[1326]=18'h0f025;
++data[1327]=18'h3618a;
++data[1328]=18'h011f6;
++data[1329]=18'h3fc1b;
++data[1330]=18'h36451;
++data[1331]=18'h34be7;
++data[1332]=18'h3a9dc;
++data[1333]=18'h3be34;
++data[1334]=18'h3d52a;
++data[1335]=18'h3e1f4;
++data[1336]=18'h3de11;
++data[1337]=18'h09462;
++data[1338]=18'h01a52;
++data[1339]=18'h3ba21;
++data[1340]=18'h06639;
++data[1341]=18'h3cc08;
++data[1342]=18'h36fd9;
++data[1343]=18'h06b9f;
++data[1344]=18'h057fc;
++data[1345]=18'h3cc8c;
++data[1346]=18'h11fe1;
++data[1347]=18'h065f5;
++data[1348]=18'h3aa22;
++data[1349]=18'h091d2;
++data[1350]=18'h3b220;
++data[1351]=18'h399bf;
++data[1352]=18'h34599;
++data[1353]=18'h003c8;
++data[1354]=18'h09e35;
++data[1355]=18'h0a7a2;
++data[1356]=18'h3f85c;
++data[1357]=18'h34c36;
++data[1358]=18'h2d9cf;
++data[1359]=18'h03e07;
++data[1360]=18'h0b231;
++data[1361]=18'h0480b;
++data[1362]=18'h009b0;
++data[1363]=18'h08278;
++data[1364]=18'h0d821;
++data[1365]=18'h0ac1a;
++data[1366]=18'h10010;
++data[1367]=18'h3fc14;
++data[1368]=18'h397e1;
++data[1369]=18'h3208c;
++data[1370]=18'h3ce0f;
++data[1371]=18'h03fec;
++data[1372]=18'h36632;
++data[1373]=18'h01b2e;
++data[1374]=18'h02e0b;
++data[1375]=18'h2e382;
++data[1376]=18'h343ef;
++data[1377]=18'h3b23d;
++data[1378]=18'h3f1d4;
++data[1379]=18'h06022;
++data[1380]=18'h08816;
++data[1381]=18'h33628;
++data[1382]=18'h39c17;
++data[1383]=18'h01de8;
++data[1384]=18'h2e627;
++data[1385]=18'h03bc1;
++data[1386]=18'h175d7;
++data[1387]=18'h35844;
++data[1388]=18'h04765;
++data[1389]=18'h131c4;
++data[1390]=18'h055c5;
++data[1391]=18'h10de5;
++data[1392]=18'h36deb;
++data[1393]=18'h04725;
++data[1394]=18'h01607;
++data[1395]=18'h383d3;
++data[1396]=18'h053f0;
++data[1397]=18'h04e4f;
++data[1398]=18'h053f8;
++data[1399]=18'h0641f;
++data[1400]=18'h0900e;
++data[1401]=18'h03be6;
++data[1402]=18'h3fd7c;
++data[1403]=18'h34826;
++data[1404]=18'h3f62d;
++data[1405]=18'h08234;
++data[1406]=18'h05e38;
++data[1407]=18'h3af96;
++data[1408]=18'h00bd4;
++data[1409]=18'h05806;
++data[1410]=18'h3dc03;
++data[1411]=18'h3e7fe;
++data[1412]=18'h3bff0;
++data[1413]=18'h04c50;
++data[1414]=18'h0e602;
++data[1415]=18'h03c6d;
++data[1416]=18'h3fbcc;
++data[1417]=18'h0338c;
++data[1418]=18'h06625;
++data[1419]=18'h0a218;
++data[1420]=18'h0062e;
++data[1421]=18'h3c7f7;
++data[1422]=18'h31c59;
++data[1423]=18'h001f9;
++data[1424]=18'h01837;
++data[1425]=18'h083e4;
++data[1426]=18'h0f5b6;
++data[1427]=18'h3a66a;
++data[1428]=18'h399fc;
++data[1429]=18'h04412;
++data[1430]=18'h07017;
++data[1431]=18'h3d9db;
++data[1432]=18'h2b247;
++data[1433]=18'h39040;
++data[1434]=18'h08c01;
++data[1435]=18'h3661c;
++data[1436]=18'h02c23;
++data[1437]=18'h06e01;
++data[1438]=18'h35bf8;
++data[1439]=18'h3f3ba;
++data[1440]=18'h3fbf8;
++data[1441]=18'h0081b;
++data[1442]=18'h3ebea;
++data[1443]=18'h025b7;
++data[1444]=18'h349ae;
++data[1445]=18'h3fdfe;
++data[1446]=18'h04e79;
++data[1447]=18'h0a638;
++data[1448]=18'h0fa07;
++data[1449]=18'h083ed;
++data[1450]=18'h01786;
++data[1451]=18'h3066b;
++data[1452]=18'h36c20;
++data[1453]=18'h3e03e;
++data[1454]=18'h3d37d;
++data[1455]=18'h3e1a3;
++data[1456]=18'h39a21;
++data[1457]=18'h32141;
++data[1458]=18'h0eddf;
++data[1459]=18'h09bee;
++data[1460]=18'h333fe;
++data[1461]=18'h093f5;
++data[1462]=18'h0201c;
++data[1463]=18'h38868;
++data[1464]=18'h3b7be;
++data[1465]=18'h33186;
++data[1466]=18'h3ebec;
++data[1467]=18'h02043;
++data[1468]=18'h3b42b;
++data[1469]=18'h31e26;
++data[1470]=18'h38414;
++data[1471]=18'h3ec38;
++data[1472]=18'h3b866;
++data[1473]=18'h3de77;
++data[1474]=18'h39274;
++data[1475]=18'h3c603;
++data[1476]=18'h30c05;
++data[1477]=18'h093fb;
++data[1478]=18'h0b3f7;
++data[1479]=18'h28809;
++data[1480]=18'h39970;
++data[1481]=18'h37b6a;
++data[1482]=18'h34043;
++data[1483]=18'h07fec;
++data[1484]=18'h03c13;
++data[1485]=18'h32224;
++data[1486]=18'h38fba;
++data[1487]=18'h31fa0;
++data[1488]=18'h38fed;
++data[1489]=18'h0ce25;
++data[1490]=18'h037d9;
++data[1491]=18'h0a220;
++data[1492]=18'h08a2c;
++data[1493]=18'h333be;
++data[1494]=18'h047d7;
++data[1495]=18'h3b17f;
++data[1496]=18'h3401d;
++data[1497]=18'h07c05;
++data[1498]=18'h2c61d;
++data[1499]=18'h39cce;
++data[1500]=18'h35c2a;
++data[1501]=18'h2afcd;
++data[1502]=18'h3c97d;
++data[1503]=18'h3c62d;
++data[1504]=18'h0d24f;
++data[1505]=18'h01db7;
++data[1506]=18'h02206;
++data[1507]=18'h00a24;
++data[1508]=18'h03e10;
++data[1509]=18'h0382d;
++data[1510]=18'h069aa;
++data[1511]=18'h0241d;
++data[1512]=18'h3e661;
++data[1513]=18'h3e041;
++data[1514]=18'h2a448;
++data[1515]=18'h079c9;
++data[1516]=18'h3e820;
++data[1517]=18'h01fd9;
++data[1518]=18'h2f013;
++data[1519]=18'h38a05;
++data[1520]=18'h10415;
++data[1521]=18'h3d61f;
++data[1522]=18'h04f95;
++data[1523]=18'h3c238;
++end
++endmodule
++
++// The first DSP registers its product and adds the rounding bias. The second
++// adds or subtracts its registered product using the dedicated PC cascade.
++module rx_complex_axis(input clk,input signed [24:0] a0,a1,
++    input signed [17:0] b0,b1,input [1:0] bias,input subtract,
++    output signed [47:0] value);
++    wire [47:0] rounding={32'd0,bias,14'd0};
++`ifdef SYNTHESIS
++    wire [47:0] first_sum;
++    genvar k;
++    generate for(k=0;k<2;k=k+1)begin: product_stage
++        wire signed [24:0] a=k==0 ? a0 : a1;
++        wire signed [17:0] b=k==0 ? b0 : b1;
++        wire [47:0] p,pc;
++        DSP48E1 #(.AREG(0),.ACASCREG(0),.BREG(0),.BCASCREG(0),.ADREG(0),.DREG(0),
++            .CREG(0),.MREG(1),.PREG(0),.OPMODEREG(0),.ALUMODEREG(0),.INMODEREG(0),
++            .CARRYINREG(0),.CARRYINSELREG(0),.USE_MULT("MULTIPLY")) dsp(
++            .CLK(clk),.A({{5{a[24]}},a}),.B(b),.C(k==0 ? rounding : 48'd0),.D(25'd0),
++            .ACIN(30'd0),.BCIN(18'd0),.PCIN(k==0 ? 48'd0 : first_sum),
++            .PCOUT(pc),.P(p),.INMODE(5'd0),.OPMODE(k==0 ? 7'b0110101 : 7'b0010101),
++            .ALUMODE(k!=0 && subtract ? 4'b0011 : 4'b0000),
++            .CARRYINSEL(3'd0),.CARRYIN(1'b0),.CARRYCASCIN(1'b0),.MULTSIGNIN(1'b0),
++            .CEA1(1'b0),.CEA2(1'b0),.CEAD(1'b0),.CEB1(1'b0),.CEB2(1'b0),.CEC(1'b0),.CED(1'b0),
++            .CECTRL(1'b0),.CEALUMODE(1'b0),.CEINMODE(1'b0),.CEM(1'b1),.CEP(1'b0),.CECARRYIN(1'b0),
++            .RSTA(1'b0),.RSTALLCARRYIN(1'b0),.RSTALUMODE(1'b0),.RSTB(1'b0),.RSTC(1'b0),
++            .RSTCTRL(1'b0),.RSTD(1'b0),.RSTINMODE(1'b0),.RSTM(1'b0),.RSTP(1'b0));
++        if(k==0)assign first_sum=pc;
++        else assign value=p;
++    end endgenerate
++`else
++    reg signed [42:0] p0,p1;
++    always @(posedge clk) begin p0<=a0*b0;p1<=a1*b1;end
++    wire signed [47:0] first=$signed(p0)+$signed(rounding);
++    assign value=subtract ? first-p1 : first+p1;
++`endif
++endmodule
++module rx_complex_mac(input clk,input signed [24:0] ai,aq,input signed [17:0] bi,bq,
++    input [1:0] bias,input conjugated,output signed [47:0] re,im);
++    rx_complex_axis real_axis(clk,ai,aq,bi,bq,bias,!conjugated,re);
++    rx_complex_axis imag_axis(clk,aq,ai,bi,bq,bias,conjugated,im);
++endmodule
++
++// Shift and add both use the same output register in the edge scaler.
++module reader_accumulator #(parameter W=25, INPUT_W=16, SHIFTS=0)(
++    input clk, clear, add, scale, input signed [INPUT_W-1:0] value, output signed [W-1:0] result);
++`ifdef SYNTHESIS
++    wire [47:0] p;
++    wire [47:0] x={{(48-INPUT_W){value[INPUT_W-1]}},value};
++    wire scaled=SHIFTS && scale;
++    wire signed [W-1:0] half=$signed(p[W-1:0])>>>1;
++    wire [47:0] load=SHIFTS ? {{(48-W){half[W-1]}},half} : 48'd0;
++    DSP48E1 #(.AREG(0), .ACASCREG(0), .BREG(0), .BCASCREG(0), .CREG(0),
++        .DREG(0), .ADREG(0), .ALUMODEREG(0), .INMODEREG(0), .OPMODEREG(0),
++        .CARRYINSELREG(0), .CARRYINREG(0), .MREG(0), .PREG(1), .USE_MULT("NONE")) sum(
++        .CLK(clk), .A(x[47:18]), .B(x[17:0]), .C(load), .D(25'd0), .P(p),
++        .OPMODE(scaled ? 7'b0110000 : 7'b0100011), .ALUMODE(4'd0), .INMODE(5'd0),
++        .CARRYINSEL(3'd0), .CEP(add || scaled), .RSTP(clear),
++        .ACIN(30'd0), .BCIN(18'd0), .PCIN(48'd0), .CARRYIN(1'b0),
++        .CARRYCASCIN(1'b0), .MULTSIGNIN(1'b0), .CEA1(1'b0), .CEA2(1'b0),
++        .CEB1(1'b0), .CEB2(1'b0), .CEC(1'b0), .CED(1'b0), .CEAD(1'b0),
++        .CEALUMODE(1'b0), .CEINMODE(1'b0), .CECTRL(1'b0), .CECARRYIN(1'b0),
++        .CEM(1'b0), .RSTA(1'b0), .RSTB(1'b0), .RSTC(1'b0), .RSTD(1'b0),
++        .RSTCTRL(1'b0), .RSTINMODE(1'b0), .RSTALUMODE(1'b0), .RSTALLCARRYIN(1'b0), .RSTM(1'b0));
++    assign result=p[W-1:0];
++`else
++    reg signed [W-1:0] sum;
++    always @(posedge clk) begin
++        if(clear) sum<=0;
++        else if(SHIFTS && scale) sum<=sum>>>1;
++        else if(add) sum<=sum+value;
++    end
++    assign result=sum;
++`endif
++endmodule
++
++// I and Q wrap independently modulo 2^24. Each integrator or comb fits
++// the two carry-isolated lanes of a DSP. A/B hold the comb's previous sample.
++module cic_pair #(parameter COMB=0)(input clk,reset,ce,input [47:0] sample,output [47:0] next_pair);
++`ifdef SYNTHESIS
++    DSP48E1 #(.AREG(COMB),.ACASCREG(COMB),.BREG(COMB),.BCASCREG(COMB),.ADREG(0),.DREG(0),
++        .CREG(0),.MREG(0),.PREG(1),.OPMODEREG(0),.ALUMODEREG(0),.INMODEREG(0),
++        .CARRYINREG(0),.CARRYINSELREG(0),.USE_MULT("NONE"),.USE_SIMD("TWO24")) lane(
++        .CLK(clk),.A(sample[47:18]),.B(sample[17:0]),.C(COMB ? sample : 48'd0),.D(25'd0),
++        .P(next_pair),.INMODE(5'd0),.OPMODE(COMB ? 7'b0110011 : 7'b0100011),
++        .ALUMODE(COMB ? 4'b0011 : 4'd0),.CARRYINSEL(3'd0),.CARRYIN(1'b0),
++        .ACIN(30'd0),.BCIN(18'd0),.PCIN(48'd0),.CARRYCASCIN(1'b0),.MULTSIGNIN(1'b0),
++        .CECTRL(1'b0),.CEINMODE(1'b0),.CEALUMODE(1'b0),.CECARRYIN(1'b0),.CEM(1'b0),
++        .CEA1(1'b0),.CEB1(1'b0),.CEA2(ce),.CEB2(ce),.CEC(1'b0),.CEAD(1'b0),.CED(1'b0),.CEP(ce),
++        .RSTA(reset),.RSTB(reset),.RSTC(1'b0),.RSTD(1'b0),.RSTM(1'b0),.RSTP(!COMB && reset),
++        .RSTCTRL(1'b0),.RSTINMODE(1'b0),.RSTALUMODE(1'b0),.RSTALLCARRYIN(1'b0));
++`else
++    reg [47:0] last,result;
++    always @(posedge clk) begin
++        if(reset && COMB) last<=0;
++        else if(ce) last<=sample;
++        if(reset && !COMB)result<=0;
++        else if(ce)begin
++            if(COMB)result<={sample[47:24]-last[47:24],sample[23:0]-last[23:0]};
++            else result<={result[47:24]+sample[47:24],result[23:0]+sample[23:0]};
++        end
++    end
++    assign next_pair=result;
++`endif
++endmodule

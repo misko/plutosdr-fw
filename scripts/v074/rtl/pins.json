@@ -1,0 +1,101 @@
+{
+  "device": "xc7z010clg400-1",
+  "vivado": "2022.2 (3671981)",
+  "clock_period_ns": 16.27,
+  "v073_fit_sha256": "6fb0744ec58c42b141dce24957823330ed989fba3fcf4543b9fb7135619e44dc",
+  "rc1_bit_sha256": "1091aeeb4ec5616fcb8556b1089293df9216d0d375976c3046f5bd8c8139eca5",
+  "rc1_fit_sha256": "8e37c43b89148d2700fed5399d3abbab2b6c79ea3fad0db59dc5521cdf28bcbe",
+  "receiver_patch_sha256": "916d1ff5182c3d7bc55544dec2c666451783854d54a57f39219de636f4784651",
+  "receiver": {
+    "core/native_frame_sync.v": {
+      "v073": "936907e54adb72cab2310dbcae4ccf98607e4fe3882374a73fb172ca387fe34e",
+      "rc1": "936907e54adb72cab2310dbcae4ccf98607e4fe3882374a73fb172ca387fe34e",
+      "v074": "936907e54adb72cab2310dbcae4ccf98607e4fe3882374a73fb172ca387fe34e"
+    },
+    "core/sync_angle.v": {
+      "v073": "4627f971df2af878cc907d9a742442efb94ba46ee9fdf83a3954889e926ef160",
+      "rc1": "4627f971df2af878cc907d9a742442efb94ba46ee9fdf83a3954889e926ef160",
+      "v074": "4627f971df2af878cc907d9a742442efb94ba46ee9fdf83a3954889e926ef160"
+    },
+    "core/sync_pss.v": {
+      "v073": "3576b2dd3429658d7d75428caee1a26f3a34a0f6a2a98f5488a8031997d6a42e",
+      "rc1": "3576b2dd3429658d7d75428caee1a26f3a34a0f6a2a98f5488a8031997d6a42e",
+      "v074": "3576b2dd3429658d7d75428caee1a26f3a34a0f6a2a98f5488a8031997d6a42e"
+    },
+    "core/sync_refine_cfo.v": {
+      "v073": "b0e4b782d6367f695a32d94b03d09d2fdd2247ce79326dda45ac95d0f542aab8",
+      "rc1": "37fcab23d60d5a1ec297c4359332a7694f5748da023ba8cc0c4b6752db2cb573",
+      "v074": "37fcab23d60d5a1ec297c4359332a7694f5748da023ba8cc0c4b6752db2cb573"
+    },
+    "core/xyz_bit_decide.v": {
+      "v073": "212fc0113e39c2940e2c09bb11603a3000f24812ad4e4a06085722a2bd24468d",
+      "rc1": "b7510153d9610b0f600c860cd52124d80194c2d57fb0f3b8bb85c2665477a94f",
+      "v074": "b7510153d9610b0f600c860cd52124d80194c2d57fb0f3b8bb85c2665477a94f"
+    },
+    "core/xyz_bit_geometry.v": {
+      "v073": "48c236d0b809da7f25a5aca2bbb27133cb2f7950c766bff0fce92c474df780f4",
+      "rc1": "48c236d0b809da7f25a5aca2bbb27133cb2f7950c766bff0fce92c474df780f4",
+      "v074": "48c236d0b809da7f25a5aca2bbb27133cb2f7950c766bff0fce92c474df780f4"
+    },
+    "core/xyz_bit_median.v": {
+      "v073": "4955f8477a69ccf69f0891a59610e1487b170b2dba23e8207cb187e275753848",
+      "rc1": "4955f8477a69ccf69f0891a59610e1487b170b2dba23e8207cb187e275753848",
+      "v074": "4955f8477a69ccf69f0891a59610e1487b170b2dba23e8207cb187e275753848"
+    },
+    "core/xyz_bit_recip.v": {
+      "v073": "e6b2cbc2a9cacc2952f7fd7e6cf048a1b356b50c88a2fd8db9ec248432c5a8bd",
+      "rc1": "e6b2cbc2a9cacc2952f7fd7e6cf048a1b356b50c88a2fd8db9ec248432c5a8bd",
+      "v074": "e6b2cbc2a9cacc2952f7fd7e6cf048a1b356b50c88a2fd8db9ec248432c5a8bd"
+    },
+    "core/xyz_extract_native.v": {
+      "v073": "b1df923fcec70989d261ecb7e650f19066a4a4acbb33d6e0cb7df9eab1d79233",
+      "rc1": "b1df923fcec70989d261ecb7e650f19066a4a4acbb33d6e0cb7df9eab1d79233",
+      "v074": "26077daf685aa45bb2a4618d51ef3bff618c6b211f498f51fab7c1b406a6e3bb"
+    },
+    "core/xyz_fft_frontend.v": {
+      "v073": "8152e817bd2b5499266cbc06d07d1b5e33d087e7b8c4d582a8a42c946d6d2cf9",
+      "rc1": "b66cd9b9fdecbe0251e8b7dd82288de47a41231b21ae2edca80c7b48091e61f2",
+      "v074": "b66cd9b9fdecbe0251e8b7dd82288de47a41231b21ae2edca80c7b48091e61f2"
+    },
+    "wrapper/sync_recorder_axi.v": {
+      "v073": "dd862e12af50c7d48eb55650886bb38c0a4426a3331b9bc38b4ea160f9ed5287",
+      "rc1": "7ff01c728264c917e165e32dff662a48ee7648321b4ca1eb4ce2ae9ac7849475",
+      "v074": "ba9043c01403eafc127a174534d42ac247e93afc5a95c440958508822d802bf4"
+    }
+  },
+  "pluto_project_inputs": {
+    "pluto.gen/sources_1/bd/system/ip/system_auto_pc_0/system_auto_pc_0.dcp": "bc87c27e1840ffa442932bb011fd5bed5aa23a059bb5e4284c5dd2b1f4dc01f4",
+    "pluto.gen/sources_1/bd/system/ip/system_axi_ad9361_0/system_axi_ad9361_0.dcp": "63c743e8eb74f492806b4ccbb634a5ca1d7a01a48e598197f65ca5c7dcd5ff7c",
+    "pluto.gen/sources_1/bd/system/ip/system_axi_ad9361_adc_dma_0/system_axi_ad9361_adc_dma_0.dcp": "08b2b0930d413e9f90baf3ef0b9235602778e498041babd71503eedb7caf2ea3",
+    "pluto.gen/sources_1/bd/system/ip/system_axi_ad9361_dac_dma_0/system_axi_ad9361_dac_dma_0.dcp": "977bc86fb10a6d4d2c0a8b7bcb9525edbbb94094ebf63a26a4160bfeaf7872d7",
+    "pluto.gen/sources_1/bd/system/ip/system_axi_iic_main_0/system_axi_iic_main_0.dcp": "4ad595ab6a235be92e5b159677d1bc5857cb1028f8dd34e08c3123ebbc9a016f",
+    "pluto.gen/sources_1/bd/system/ip/system_axi_spi_0/system_axi_spi_0.dcp": "abe19734e9cf64ee0d7f2097776f8adfd1989cf62295d058f4639121dd27fc06",
+    "pluto.gen/sources_1/bd/system/ip/system_counter_timestamp_0/system_counter_timestamp_0.dcp": "fbb8e239be992031ecf0654933d744c4a4f8473736e2dcc5268b26e26bc50bcd",
+    "pluto.gen/sources_1/bd/system/ip/system_cpack_0/system_cpack_0.dcp": "8b7410b5bb491e52542b8ea663833b39ee3f3983a6fc9d2076bc42f28671658c",
+    "pluto.gen/sources_1/bd/system/ip/system_cpack_timestamp_0/system_cpack_timestamp_0.dcp": "f565bae1f65449521f54afd9284bae4c0cd5e36764ac6a72cbff228f889dea7e",
+    "pluto.gen/sources_1/bd/system/ip/system_i_tandem_agc_0/system_i_tandem_agc_0.dcp": "df379d9ab054d2631a2c2fdbbe046d61c65f938270012fa94d4cf777eb53899f",
+    "pluto.gen/sources_1/bd/system/ip/system_logic_inv_0/system_logic_inv_0.dcp": "6d6c7a6fca01c4c3eddc4f4bb26a106703ca5d19279e1d7779f450ace405827e",
+    "pluto.gen/sources_1/bd/system/ip/system_logic_or_0/system_logic_or_0.dcp": "22f63bba2d9bf1a54fae3d0eba2c2a983266f281c2995a55cd82f0793b275f0f",
+    "pluto.gen/sources_1/bd/system/ip/system_logic_or_1_0/system_logic_or_1_0.dcp": "4d57e2ab86f135f03a49aa15097e3836b54449a51a6cedb230dcb73d0b49f15e",
+    "pluto.gen/sources_1/bd/system/ip/system_sys_ps7_0/system_sys_ps7_0.dcp": "56b30614c91aaf149c49d1aed80360d8dcc34165cd2759f703819ea8949b8571",
+    "pluto.gen/sources_1/bd/system/ip/system_sys_rstgen_0/system_sys_rstgen_0.dcp": "be2d8c826f3c6e684ecb8fc822607776851c69318c46f45533136b0efa27ec70",
+    "pluto.gen/sources_1/bd/system/ip/system_tdd_core_0/system_tdd_core_0.dcp": "ae1d5e086e119c250e13c9b84a6fa7a50152e130d54c3ac6b7a432e55e5069d8",
+    "pluto.gen/sources_1/bd/system/ip/system_tdd_ts_wr_sync_mux_0/system_tdd_ts_wr_sync_mux_0.dcp": "92f0ca52dfc3ba6bcfda39cfaa523ccf8fe003c6f21042c63247126350f8092c",
+    "pluto.gen/sources_1/bd/system/ip/system_tx_upack_0/system_tx_upack_0.dcp": "fa09914da7821d8a4b14ba4a7dee9df7590b2cfe596b8471e28d553c3366c1b1",
+    "pluto.gen/sources_1/bd/system/ip/system_upack_timestamp_0/system_upack_timestamp_0.dcp": "0806f4271212fed672f152fd49edde7112928bacfe11990d43fd78b6aaa0ed66",
+    "pluto.gen/sources_1/bd/system/ip/system_xbar_0/system_xbar_0.dcp": "f13a2bfb1e0d775dddea55d5267273ef4e61d809950b9846e39e5ab2acc3fd6f",
+    "pluto.runs/synth_1/system_top.dcp": "97befdad611b36e66b528a86c62c05787f3c01e24c7d164067732260d98335d1",
+    "pluto.srcs/sources_1/bd/system/system.bd": "c74ffea3f4b7ae8c0b80949880fbfb1e1e8a32b6d8ea58290bc9e22d51fe72bd",
+    "system_constr.xdc": "3d5a4e3470984ed21cd446666f2cb86f4d6c831626328cffd63fe76f5a021afb"
+  },
+  "implementation_commands": [
+    "synth_design -top system_i_frame_sync_0 -part xc7z010clg400-1 -directive AreaOptimized_medium -flatten_hierarchy full -resource_sharing on -control_set_opt_threshold 2 -incremental_mode off -mode out_of_context",
+    "opt_design",
+    "place_design -directive ExtraPostPlacementOpt",
+    "phys_opt_design",
+    "route_design -directive Explore"
+  ],
+  "post_route_refinement_directives": [
+    "AggressiveExplore"
+  ]
+}
