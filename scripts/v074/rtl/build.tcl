@@ -50,6 +50,12 @@ if {$mode eq "synth"} {
     place_design -directive ExtraPostPlacementOpt
     phys_opt_design
     route_design -directive Explore
+    # BEGIN POST-ROUTE REFINEMENT
+    write_checkpoint -force $root/refinement_1.dcp
+    close_design
+    open_checkpoint $root/refinement_1.dcp
+    phys_opt_design -directive AggressiveExplore
+    # END POST-ROUTE REFINEMENT
     write_checkpoint -force $root/system_top_routed.dcp
     set out $root
     source [file join [file dirname [info script]] verify_route.tcl]

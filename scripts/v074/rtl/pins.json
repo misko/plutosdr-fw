@@ -94,5 +94,8 @@
     "place_design -directive ExtraPostPlacementOpt",
     "phys_opt_design",
     "route_design -directive Explore"
+  ],
+  "post_route_refinement_directives": [
+    "AggressiveExplore"
   ]
 }
