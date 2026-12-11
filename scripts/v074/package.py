@@ -22,7 +22,7 @@ cpio, scan = prior.cpio, prior.prior.scan
 require, sha = prior.require, prior.sha
 
 
-def ramdisk(compressed, old_bit, new_bit):
+def ramdisk(compressed, old_bit, new_bit, parent_version=prior.VERSION, version=VERSION):
     raw = subprocess.check_output(["zstd", "-dqc"], input=compressed)
     entries = cpio.read_newc(raw)
     require(sha(entries[scan.IIOD][1]) == IIOD_SHA, "parent iiOD mismatch")
@@ -30,7 +30,7 @@ def ramdisk(compressed, old_bit, new_bit):
     meta, original = entries["opt/VERSIONS"]
     lines = original.decode().splitlines()
     for key, old, new in (
-        ("device-fw", prior.VERSION, VERSION),
+        ("device-fw", parent_version, version),
         ("hdl-revc-1r1t", sha(old_bit), sha(new_bit)),
     ):
         require([tag for tag in lines if tag.startswith(key+" ")] == [f"{key} {old}"],
@@ -47,8 +47,9 @@ def ramdisk(compressed, old_bit, new_bit):
     return compressed, sha(data)
 
 
-def package(parent, bit, route, source_commit):
-    require(sha(parent) == PARENT_SHA, "expected exact v0.73 base")
+def package(parent, bit, route, source_commit, *, parent_sha=PARENT_SHA,
+            parent_version=prior.VERSION, version=VERSION, stem=STEM):
+    require(sha(parent) == parent_sha, "expected exact " + parent_version + " base")
     require(route["compressed"]["sha256"] == sha(bit) and b"7z010clg400" in bit[:256],
             "bitstream differs from the qualified Rev.C container")
     fit = Fit(parent, len(parent) + 2 * len(bit) + 32768)
@@ -63,7 +64,7 @@ def package(parent, bit, route, source_commit):
             == {"config@8", "config@9"}, "expected unified selector inventory")
     old_bit = expected[PL]["data"]
     require(old_bit != bit, "expected updated gateware")
-    root, versions = ramdisk(expected[RAM]["data"], old_bit, bit)
+    root, versions = ramdisk(expected[RAM]["data"], old_bit, bit, parent_version, version)
     for node, data in ((PL, bit), (RAM, root)):
         h = node+"/hash@1"
         alg = expected[h]["algo"].rstrip(b"\0").decode()
@@ -78,11 +79,11 @@ def package(parent, bit, route, source_commit):
     dfu = cpio.add_dfu_suffix(body)
     require(cpio.fit_body(dfu) == body and Fit(body).nodes() == expected, "FIT/DFU readback")
     frm = body + hashlib.md5(body).hexdigest().encode() + b"\n"
-    files = {STEM + "." + ext: value for ext, value in
+    files = {stem + "." + ext: value for ext, value in
              (("itb", body), ("dfu", dfu), ("frm", frm))}
     artifact = dict(
-        schema="plutosdr-fw.unified/v1", firmware=VERSION, firmware_source=source_commit,
-        parent_fit_sha256=PARENT_SHA, revc_bit_sha256=sha(bit),
+        schema="plutosdr-fw.unified/v1", firmware=version, firmware_source=source_commit,
+        parent_fit_sha256=parent_sha, revc_bit_sha256=sha(bit),
         paired_bit_sha256=sha(expected["/images/fpga-paired"]["data"]),
         versions_sha256=versions, iiod_sha256=IIOD_SHA, libiio_sha256=LIBIIO_SHA,
         iiod_source=IIOD_SOURCE, libiio_source=IIOD_SOURCE, selectors=selectors,

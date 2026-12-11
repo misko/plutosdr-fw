@@ -1,0 +1,29 @@
+{
+  "parent_fit_sha256": "e8447562278749e31bc253541a811fbe264a08214322a09c88130668d3723284",
+  "bit_sha256": "5a7ebf277b76a50a8f15c7260ed5b5ceb1b7578f6d8defa263409c1be26d39f2",
+  "incremental_sha256": "782edb456972cae4d6aee74436303fb1aa50bba7254cb39c4f5b5ffcbc9dfa22",
+  "replay_sha256": "6802cd817d7aa191d02fa26b3f9d50cd33d499c3185f1dfade9af0c27b82c449",
+  "routed_dcp_sha256": "23fec68c220541f0e2cdde6aecc12a03189a1c9b3afd579dc6a42e293f19c4b4",
+  "source_inputs_sha256": "30c9e9c6ef1c6311603ce46fe1a8a3edee3392638a1305289f671f9a2a8e4b4d",
+  "patch_sha256": "2f1a1dcb1ba67ddb74c66a58ab4c903bda65bb4f7aecce1667cb91a9cd24d996",
+  "receiver": {
+    "core/edge_single_track.v": "3cdeb84a29195faed6624b234cf431e5b2527606778ed6da622b71d88c117b4f",
+    "core/edge_timing_core.v": "353d7e0415dd9e20bd7bab461382742d671ac012a9ec5ca53439f716a9b2ed38",
+    "core/fft_scratch_shared.v": "a85329d7e2a5e940a2cbf77629393e36be536b49676617a5f2468b9c2a784dab",
+    "core/native_frame_sync.v": "936907e54adb72cab2310dbcae4ccf98607e4fe3882374a73fb172ca387fe34e",
+    "core/rx_fft_sequence.v": "e3da79b14be151bb103eeda4de74d838b3eb87394ae178da27e7bcfe9f8b15d4",
+    "core/rx_serial_butterfly.v": "2cd427787b8651cea4618bdf68a7dd331bdee4a71a738bcd4154b8db65f3f444",
+    "core/rx_shared_butterfly.v": "88e2ddb373ed3267fe2545d4965f26e4ecb1d57c92c53a3c0240e56a4ce56fd1",
+    "core/sync_angle.v": "92302b29b1a08961f2ee4014be28b1de18de99c9f56c70dca128b219d76ec4c3",
+    "core/sync_pss.v": "3576b2dd3429658d7d75428caee1a26f3a34a0f6a2a98f5488a8031997d6a42e",
+    "core/sync_refine_cfo.v": "061a1e5600cb16aea5127906acea3a0b44efd784db6cb09db2a36b5c9970de67",
+    "core/xyz_bit_decide.v": "9c82d8af1623812b346f343fcf67b90890fbc16e3a293f3812235830d82c2a32",
+    "core/xyz_bit_geometry.v": "48c236d0b809da7f25a5aca2bbb27133cb2f7950c766bff0fce92c474df780f4",
+    "core/xyz_bit_median.v": "4955f8477a69ccf69f0891a59610e1487b170b2dba23e8207cb187e275753848",
+    "core/xyz_bit_recip.v": "e6b2cbc2a9cacc2952f7fd7e6cf048a1b356b50c88a2fd8db9ec248432c5a8bd",
+    "core/xyz_extract_native.v": "a34161e57c22e458ccfa87cd0187b7351f881491b1f7d369b80dbcabc63939ba",
+    "core/xyz_fft_frontend.v": "3a4cad10e553620c043b2146095bbdc77d1e6b64b7a20f4e524594c720d73828",
+    "wrapper/sync_recorder_axi.v": "57270014496d899e73fab96bef803a1c58191e040c7979c093e094c2ace79809"
+  },
+  "public_incremental_sha256": "b77e634f6a29f929230ec6516521a85240611ad55a66297a61f25cf7c461c3f1"
+}
