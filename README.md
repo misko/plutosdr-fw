@@ -5,6 +5,8 @@ For release discovery and safe persistent or RAM-only installation on Pluto
 and Pluto+, see **[Flashing firmware](flashing.md)**. Pluto+ users should read
 its bootloader safety warning before copying any image to a radio.
 
+The v0.75 unified firmware adds native tracked edge timestamps at 60 MS/s and a second blind lower-edge search in Rev.C 1R1T. [v0.75 operation and qualification](scripts/v075/README.md)
+
 The [v0.71 unified Pluto+ firmware](scripts/v071/README.md) supports blind upper-
 and lower-edge pilot acquisition at 60 MS/s in physical 1R1T. Edge records include
 the measured sample counter and mixer-relative CFO. One image also contains the

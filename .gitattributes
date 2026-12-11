@@ -2,3 +2,4 @@
 reports/issue97/patches/*.patch -whitespace
 scripts/v066/hdl/integration.patch -whitespace
 scripts/v070/lean.patch -whitespace
+scripts/v075/rtl/receiver.patch -whitespace
